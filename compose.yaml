@@ -1,0 +1,21 @@
+# podman-compose up -d   or   docker compose up -d
+# Host networking lets the app reach sd-server and language models on the host's 127.0.0.1;
+# the page itself listens on 127.0.0.1:8013 only.
+services:
+  picture-blind-test:
+    build:
+      context: .
+      dockerfile: Containerfile
+    init: true
+    network_mode: host
+    environment:
+      BLINDTEST_BIND: 127.0.0.1
+      BLINDTEST_SERVER: ${BLINDTEST_SERVER:-http://127.0.0.1:8011}
+    volumes:
+      - ./data:/data
+      # The model folder of sd-server; the app only reads recipes/ and the names in loras/.
+      - ${MODEL_DIR:-./models}:/models:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m

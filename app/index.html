@@ -1,0 +1,900 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blindtest Bilder</title>
+<style>
+:root { color-scheme: dark; --bg: #17181b; --panel: #212327; --line: #3a3d44; --text: #e4e4e6; --dim: #a3a6ad; --accent: #7cc4ff; --bad: #ff9a8a; }
+* { box-sizing: border-box }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, sans-serif }
+nav { display: flex; gap: 20px; align-items: center; padding: 10px 20px; background: var(--panel); border-bottom: 1px solid var(--line) }
+nav a, a { color: var(--accent) } nav b { margin-right: 10px }
+main { padding: 16px 20px 40px; max-width: 1700px; margin: auto }
+h1 { font-size: 21px; margin: 4px 0 12px } h2 { font-size: 17px; margin: 18px 0 6px } p { margin: 6px 0 }
+.dim { color: var(--dim) } .bad { color: var(--bad) }
+.step { padding: 14px 18px; margin-bottom: 14px; background: var(--panel); border-radius: 8px } .step > h2 { margin-top: 0 } .step form.own { background: var(--bg) }
+.step.tested { border-left: 4px solid var(--accent) }
+.foci { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px }
+.focus { text-align: left; padding: 10px 14px; background: var(--bg) } .focus b { display: block } .focus[aria-pressed=true] { border-color: var(--accent); background: #1d3344 }
+.badge { font-size: 13px; padding: 2px 9px; margin-left: 8px; border: 1px solid var(--accent); border-radius: 10px; color: var(--accent); font-weight: normal; white-space: nowrap }
+details.kind { border-top: 1px solid var(--line); padding: 6px 0 } summary { cursor: pointer } details.kind .items { margin: 6px 0 4px 18px }
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px } .gallery img { width: 100%; height: 200px; object-fit: contain; background: #000; border-radius: 4px; display: block } .gallery .card { font-size: 14px; overflow-wrap: anywhere; padding: 6px; border: 2px solid transparent; border-radius: 6px } .gallery .picked { border-color: var(--accent); background: #1d3344 }
+.thumb { display: block; width: 100%; padding: 0; margin-bottom: 4px; cursor: zoom-in }
+#viewer { width: 96vw; height: 94vh; max-width: none; max-height: none; padding: 0; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 8px } #viewer::backdrop { background: #000b }
+.view { display: grid; grid-template-columns: minmax(0, 1fr) 420px; height: 100% } .stage { min-height: 0; background: #000; cursor: zoom-in } .stage:fullscreen { cursor: zoom-out } .stage img { width: 100%; height: 100%; object-fit: contain; display: block }
+.side { display: flex; flex-direction: column; min-height: 0 } .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line) } .facts { overflow: auto; padding: 0 16px 16px; font-size: 14px; overflow-wrap: anywhere }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; margin: 0 } dt { color: var(--dim) } dd { margin: 0; white-space: pre-line } @media (max-width: 900px) { .view { grid-template-columns: 1fr; grid-template-rows: 55% 45% } }
+.headline { padding: 12px 16px; margin: 0 0 14px; background: var(--panel); border-left: 4px solid var(--accent); border-radius: 6px; font-size: 18px }
+.test details { margin-top: 8px } .row { display: flex; gap: 8px; margin: 6px 0; max-width: 800px } .row input { flex: 1 }
+[hidden] { display: none !important } .items { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 0 18px }
+.item { display: flex; gap: 8px; align-items: baseline; padding: 3px 0 } .item label { flex: 1; cursor: pointer } .tools { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end }
+.small { font-size: 13px; padding: 1px 7px }
+button, input, select, textarea { font: inherit; color: inherit; background: #2b2e34; border: 1px solid var(--line); border-radius: 5px; padding: 6px 12px }
+input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); vertical-align: -3px }
+button { cursor: pointer } button:hover, button:focus-visible { border-color: var(--accent) } button:disabled { opacity: .5; cursor: default }
+.main { background: #1f5f8f; border-color: #1f5f8f }
+form.own { display: grid; grid-template-columns: max-content 1fr; gap: 8px 14px; align-items: center; margin: 10px 0; padding: 14px; background: var(--panel); border-radius: 6px }
+form.own .wide { grid-column: 1 / -1 } textarea { width: 100%; min-height: 90px } form.own input:not([type=checkbox]), form.own select { width: 100% }
+.lora { display: flex; gap: 8px; margin-bottom: 6px } .lora input { width: 90px !important }
+.start { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; margin-top: 20px; padding: 12px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px }
+.test { padding: 12px 16px; margin-bottom: 12px; background: var(--panel); border-radius: 6px } .test button { margin-right: 8px }
+progress { width: 100%; height: 8px; accent-color: var(--accent) }
+.pair { display: flex; gap: 14px; justify-content: center } .pair > div { flex: 0 1 auto; min-width: 0 } .pair .picture { background: none; border: 4px solid var(--line); padding: 0 }
+.pair .picture:hover, .pair .picture:focus-visible { border-color: var(--accent) } .pair img { display: block; max-width: 100%; max-height: 62vh }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; margin-top: 6px } .chip { font-size: 13px; padding: 2px 8px } .chip.on { background: #7a3328; border-color: var(--bad) }
+.note { width: 100%; margin-top: 8px } .vote { text-align: center } .task { max-width: 1100px; margin: 6px auto; max-height: 7.5em; overflow: auto; white-space: pre-line }
+table { border-collapse: collapse } th, td { text-align: left; padding: 5px 18px 5px 0; border-top: 1px solid var(--line) } .scroll { overflow-x: auto; margin-bottom: 14px }
+.places { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px } .small-text { font-size: 14px; white-space: pre-wrap } .item > span { flex: 0 1 auto } .places img { width: 100%; display: block; border-radius: 4px }
+</style>
+<nav><b>Blindtest Bilder</b><a href="#new">Neuer Test</a><a href="#tests">Tests</a><a href="#cache">Bilder</a><a href="#llm">Sprachmodelle</a><button id="who" class="small" style="margin-left:auto" title="Unter diesem Namen werden deine Bewertungen gespeichert."></button></nav>
+<main id="main"></main>
+<script>
+"use strict";
+const main = document.getElementById("main");
+const SHAPES = { square: "Quadratisch", wide: "Querformat", tall: "Hochformat" };
+const SCALES = { 0.5: "halbe Kantenlänge", 1: "etwa 1 Megapixel", 1.5: "1,5-fache Kantenlänge", 2: "doppelte Kantenlänge" };
+let library = null;
+let timer = null;
+// Selection survives switching between the pages.
+const KINDS = ["models", "prompts", "looks", "views", "writers", "judges"];
+const emptyChoice = () => ({ ...Object.fromEntries(KINDS.map((kind) => [kind, new Set()])), llms: [], focus: null, count: 2, fresh: false, text_per_seed: false, name: "", edit: null, base: null, against: null, extras: null });
+const choice = emptyChoice(); // focus: null = not chosen yet, "" = none
+
+/** Create an element; strings become text, never HTML. */
+function h(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children.flat(Infinity).filter((child) => child !== null && child !== undefined && child !== false));
+  return node;
+}
+
+/** Call the API; an error message of the server becomes an exception. */
+async function api(path, body) {
+  const options = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  const response = await fetch("/api/" + path, options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error);
+  return data;
+}
+
+/** Run an action of a button and show a failure instead of swallowing it. */
+const guarded = (action) => async (event) => {
+  event?.preventDefault?.();
+  try { await action(event); } catch (error) { alert(error.message); }
+};
+const button = (text, action, className = "") => h("button", { type: "button", className, onclick: guarded(action) }, text);
+const minutes = (seconds) => seconds < 90 ? `${seconds} s` : seconds < 5400 ? `${Math.round(seconds / 60)} min` : `${(seconds / 3600).toFixed(1).replace(".", ",")} h`;
+
+// --- who is voting -----------------------------------------------------------
+
+const readSetting = (name) => { try { return localStorage.getItem(name); } catch { return null; } }; // storage may be blocked
+const writeSetting = (name, value) => { try { localStorage.setItem(name, value); } catch (error) { console.error(error); } };
+let alias = readSetting("alias"); // null = never asked, "" = without
+const who = document.getElementById("who");
+const showAlias = () => { who.textContent = `Tester: ${alias || "ohne Alias"}`; };
+showAlias();
+
+/** Ask for the alias; votes from the time before may be taken over. */
+async function askAlias() {
+  const answer = prompt("Dein Alias als Tester. Jeder Alias bewertet einen Test für sich.", alias || "");
+  if (answer === null && alias !== null) return;
+  alias = (answer || "").trim().slice(0, 40); writeSetting("alias", alias); showAlias();
+  if (!alias) return;
+  const old = (await api("tests")).tests.filter((test) => test.voters.some((v) => v.human && !v.id && v.votes)).length;
+  if (old && confirm(`In ${old} ${old === 1 ? "Test" : "Tests"} gibt es Bewertungen ohne Alias. Gehören sie dir, ${alias}?`)) await api("claim", { alias });
+}
+/** My line among the voters of a test, also if I have not voted yet. */
+const mineOf = (test) => test.voters.find((v) => v.human && (alias ? v.name.toLowerCase() === alias.toLowerCase() : !v.id)) || { votes: 0, left: test.duels };
+
+// --- new test ----------------------------------------------------------------
+
+function modelInfo(model) {
+  const base = library.bases[model.base];
+  const loras = model.lora.map((l) => `${l.path.replace(".safetensors", "")} ${l.multiplier}`).join(", ");
+  return [base ? base.name : `${model.base} (nicht installiert)`, loras && `LoRA: ${loras}`, model.prefix && `Zusatz: ${model.prefix}`, `${model.steps ?? base?.steps} Schritte, CFG ${model.cfg ?? base?.cfg}`,
+    SCALES[model.scale ?? 1]].filter(Boolean).join("\n");
+}
+
+let place = null; // where presets are chosen: { chosen: kind -> Set, show: redraw the page }
+
+/** One selectable preset with copy and, for own presets, edit and delete buttons. A copy is a new own preset. */
+function item(kind, preset, title, openForm) {
+  const { chosen, show } = place;
+  const box = h("input", { type: "checkbox", checked: chosen[kind].has(preset.id), onchange: () => { chosen[kind][box.checked ? "add" : "delete"](preset.id); updatePlan(); } });
+  const remove = async () => {
+    if (!confirm(`„${preset.name}“ löschen? Bisherige Tests behalten ihre Kopie.`)) return;
+    await api(`${kind}/${preset.id}/delete`, {}); chosen[kind].delete(preset.id); await show();
+  };
+  return h("div", { className: "item", title }, h("label", {}, box, " ", preset.name, preset.custom && h("span", { className: "dim" }, " (eigenes)")),
+    h("span", { className: "tools" }, preset.custom && button("Ändern", () => openForm(preset), "small"), button("Kopieren", () => openForm({ ...preset, custom: false }), "small"), preset.custom && button("Löschen", remove, "small")));
+}
+
+/** Name and English words of a style or a perspective. */
+const textForm = (kind) => (preset, close) => {
+  const save = guarded(async () => {
+    const saved = await api(kind, { id: preset?.custom ? preset.id : null, name: form.elements.name.value, text: form.elements.text.value, hints: form.elements.hints.value });
+    choice[kind].add(saved.id); await showNew();
+  });
+  const form = h("form", { className: "own", onsubmit: save },
+    field("Name", h("input", { name: "name", required: true, maxLength: 80, value: preset ? preset.name + (preset.custom ? "" : " (Kopie)") : "" })),
+    field("Text (Englisch)", h("textarea", { name: "text", required: true, maxLength: 4000, value: preset?.text || "" })),
+    field("Hinweise für das Sprachmodell", h("textarea", { name: "hints", maxLength: 4000, value: preset?.hints || "", placeholder: "Freiwillig, stehen in der Anweisung bei {hints}" })),
+    kind === "views" && h("p", { className: "wide dim" }, "Anweisung an das Sprachmodell, wie es den Blick beschreiben soll. Für die Sicht der Hauptperson muss „First-person“ im ersten Satz stehen."),
+    h("div", { className: "wide" }, h("button", { className: "main" }, "Speichern"), " ", button("Abbrechen", close)));
+  return form;
+};
+
+const options = (entries, selected) => entries.map(([value, text]) => h("option", { value, selected: String(value) === String(selected) }, text));
+const field = (label, control) => [h("label", {}, label), control];
+
+function modelForm(preset, close) {
+  const loraBox = h("div");
+  const addLora = (l = {}) => {
+    const line = h("div", { className: "lora" }, h("select", { name: "path" }, options(library.loras.map((n) => [n, n.replace(".safetensors", "")]), l.path)),
+      h("input", { name: "multiplier", type: "number", step: "0.05", min: -5, max: 5, value: l.multiplier ?? 1 }), button("Entfernen", () => line.remove(), "small"));
+    loraBox.append(line);
+  };
+  (preset?.lora || []).forEach(addLora);
+  const optional = (value) => value === "" ? null : Number(value);
+  const save = guarded(async () => {
+    const f = form.elements;
+    const saved = await api("models", { id: preset?.custom ? preset.id : null, name: f.name.value, base: f.base.value, prefix: f.prefix.value, scale: Number(f.scale.value), steps: optional(f.steps.value), cfg: optional(f.cfg.value),
+      lora: [...loraBox.children].map((line) => ({ path: line.querySelector("select").value, multiplier: Number(line.querySelector("input").value) })) });
+    choice.models.add(saved.id); await showNew();
+  });
+  const form = h("form", { className: "own", onsubmit: save },
+    field("Name", h("input", { name: "name", required: true, maxLength: 80, value: preset ? preset.name + (preset.custom ? "" : " (Kopie)") : "" })),
+    field("Grundmodell", h("select", { name: "base" }, options(Object.entries(library.bases).map(([id, b]) => [id, b.name]), preset?.base))),
+    field("LoRAs", h("div", {}, loraBox, button("LoRA hinzufügen", () => addLora(), "small"))),
+    field("Prompt-Zusatz am Anfang", h("input", { name: "prefix", maxLength: 300, value: preset?.prefix || "" })),
+    field("Auflösung", h("select", { name: "scale" }, options(Object.entries(SCALES), preset?.scale ?? 1))),
+    field("Schritte", h("input", { name: "steps", type: "number", min: 1, max: 100, value: preset?.steps ?? "", placeholder: "wie Grundmodell" })),
+    field("CFG", h("input", { name: "cfg", type: "number", min: 0, max: 20, step: "0.1", value: preset?.cfg ?? "", placeholder: "wie Grundmodell" })),
+    h("p", { className: "wide dim" }, "LoRAs passen nur zu ihrem Grundmodell, meist steht es im Dateinamen."),
+    h("div", { className: "wide" }, h("button", { className: "main" }, "Speichern"), " ", button("Abbrechen", close)));
+  return form;
+}
+
+function promptForm(preset, close) {
+  const save = guarded(async () => {
+    const f = form.elements;
+    const saved = await api("prompts", { id: preset?.custom ? preset.id : null, name: f.name.value, tags: f.tags.value, shape: f.shape.value, de: f.de.value,
+      ...(f.source.value === "variants" ? { variants: Object.fromEntries([...versions.children].map((row) => [row.querySelector("input").value.trim(), row.querySelector("textarea").value])) } :
+        f.source.value === "story" ? { story: f.text.value, people: f.people.value, background: f.background.value } : { text: f.text.value }) });
+    choice.prompts.add(saved.id); await showNew();
+  });
+  const textLabel = h("label"), textBox = h("textarea", { name: "text", maxLength: 20000, value: preset?.story || preset?.text || "" });
+  const versions = h("div"), addVersion = (name = "", text = "") => {
+    const row = h("div", { style: "margin-bottom:8px" }, h("div", { className: "row" }, h("input", { required: true, maxLength: 80, value: name, placeholder: "Kurzer Name, z. B. „mit Haarfarbe“" }), button("Entfernen", () => row.remove(), "small")),
+      h("textarea", { required: true, maxLength: 8000, value: text, placeholder: "Prompt" }));
+    versions.append(row);
+  };
+  const versionsOnly = field("Fassungen", h("div", {}, versions, button("Fassung hinzufügen", () => addVersion(), "small")));
+  const area = (name, text) => field(text, h("textarea", { name, maxLength: 8000, value: preset?.[name] || "" }));
+  const storyOnly = [area("people", "Personen: Aussehen, Kleidung (optional)"), area("background", "Ort, Zeit, Vorgeschichte (optional)")].flat();
+  const source = h("select", { name: "source" }, options([["text", "Fertiger Prompt"], ["variants", "Mehrere Fassungen eines Prompts, die gegeneinander antreten"], ["story", "Text einer Geschichte, ein Sprachmodell schreibt den Prompt"]],
+    preset ? (preset.story ? "story" : preset.variants ? "variants" : "text") : { story: "story", variants: "variants" }[focusOf()?.needs] || "text"));
+  const showSource = () => {
+    const story = source.value === "story", several = source.value === "variants";
+    textLabel.textContent = story ? "Text der Geschichte (jede Sprache)" : "Prompt (am besten Englisch; {style} wird durch den Stil ersetzt)";
+    if (several && !versions.children.length) Object.entries(preset?.variants || { "Fassung 1": textBox.value, "Fassung 2": textBox.value }).forEach(([name, text]) => addVersion(name, text));
+    if (!several) versions.replaceChildren(); // hidden required fields would block the form
+    for (const node of storyOnly) node.style.display = story ? "" : "none";
+    for (const node of versionsOnly) node.style.display = several ? "" : "none";
+    for (const node of [textLabel, textBox]) node.style.display = several ? "none" : "";
+    textBox.required = !several; must.required = several;
+  };
+  const must = h("input", { name: "de", maxLength: 1000, value: preset?.de || "", placeholder: "Bei mehreren Fassungen nötig, sonst freiwillig" });
+  source.onchange = showSource; showSource();
+  const form = h("form", { className: "own", onsubmit: save },
+    field("Name", h("input", { name: "name", required: true, maxLength: 80, value: preset ? preset.name + (preset.custom ? "" : " (Kopie)") : "" })),
+    field("Schlagwörter", h("input", { name: "tags", maxLength: 200, value: preset?.tags || "", placeholder: "freiwillig, z. B. Fantasy, Hafen" })),
+    field("Format", h("select", { name: "shape" }, options(Object.entries(SHAPES), preset?.shape ?? "wide"))),
+    field("Grundlage", source), textLabel, textBox, versionsOnly, storyOnly,
+    field("Was muss zu sehen sein?", must),
+    h("div", { className: "wide" }, h("button", { className: "main" }, "Speichern"), " ", button("Abbrechen", close)));
+  return form;
+}
+
+/** Rows of connection + model for the preparation of stories. */
+function llmPicker() {
+  if (!library.connections.length) return h("p", {}, "Zuerst unter ", h("a", { href: "#llm" }, "Sprachmodelle"), " eine Verbindung anlegen.");
+  const box = h("div");
+  const add = (entry) => {
+    const names = h("datalist", { id: "llm-" + Math.random().toString(36).slice(2) });
+    const connection = h("select", { onchange: () => { entry.connection = connection.value; updatePlan(); } }, options(library.connections.map((c) => [c.id, c.name]), entry.connection));
+    const model = h("input", { value: entry.model, placeholder: "Modell", onchange: () => { entry.model = model.value.trim(); updatePlan(); } }); model.setAttribute("list", names.id);
+    const load = async () => { names.replaceChildren(...(await api(`connections/${connection.value}/models`)).map((m) => h("option", { value: m }))); model.focus(); };
+    const row = h("div", { className: "row" }, connection, model, names, button("Liste laden", load, "small"), button("Entfernen", () => { choice.llms.splice(choice.llms.indexOf(entry), 1); row.remove(); updatePlan(); }, "small"));
+    box.append(row);
+  };
+  choice.llms.forEach(add);
+  return [box, h("p", {}, button("Sprachmodell hinzufügen", () => { const entry = { connection: library.connections[0].id, model: "" }; choice.llms.push(entry); add(entry); }, "small"))];
+}
+
+const focusOf = () => library.foci.find((focus) => focus.id === choice.focus);
+/** Against an older test one new contestant is enough. */
+const least = () => choice.against ? 1 : 2;
+/** Same rule as fits() on the server: can this motif show the difference? */
+function fits(prompt, needs) {
+  if (needs === "story") return Boolean(prompt.story);
+  if (needs === "variants") return Object.keys(prompt.variants || {}).length >= least();
+  return needs !== "style" || [...Object.values(prompt.variants || {}), prompt.text].filter((text) => text !== undefined).every((text) => text.includes("{style}"));
+}
+
+const GROUPS = [["Geschichten", (p) => p.story && !p.variants], ["Prompts mit offenem Stil", (p) => p.text?.includes("{style}")], ["Fertige Prompts, der Stil steht im Text", (p) => p.text && !p.text.includes("{style}")], ["Motive mit mehreren Prompt-Fassungen", (p) => p.variants]];
+const motifFilter = { text: "", tag: "" };
+const tagsOf = (p) => (p.tags || "").split(",").map((tag) => tag.trim()).filter(Boolean);
+
+/** The library of stories and prompts that fit the test, with search and tags. */
+function motifGroups(openForm) {
+  const fitting = library.prompts.filter((p) => fits(p, focusOf()?.needs || "")), tags = [...new Set(fitting.flatMap(tagsOf))].sort((a, b) => a.localeCompare(b));
+  if (!tags.includes(motifFilter.tag)) motifFilter.tag = "";
+  const contents = (p) => [p.de, p.story || p.text, ...Object.entries(p.variants || {}).map(([label, text]) => `${label}: ${text}`)].filter(Boolean).join("\n\n");
+  const rows = [], groups = GROUPS.map(([name, belongs]) => {
+    const own = fitting.filter(belongs).map((p) => ({ p, row: item("prompts", p, contents(p), openForm), words: [p.name, p.tags, p.people, contents(p)].join(" ").toLowerCase() }));
+    if (!own.length) return null;
+    rows.push(...own);
+    const set = (on) => () => { for (const { p, row } of own) if (!row.hidden) { choice.prompts[on ? "add" : "delete"](p.id); row.querySelector("input").checked = on; } updatePlan(); };
+    return h("details", { className: "kind", open: own.length < 13 || own.some(({ p }) => choice.prompts.has(p.id)) }, h("summary", {}, h("b", {}, name), h("span", { className: "dim chosen" })),
+      h("p", {}, button("alle", set(true), "small"), " ", button("keine", set(false), "small")), h("div", { className: "items" }, own.map(({ row }) => row)));
+  }).filter(Boolean);
+  const filter = () => {
+    const words = motifFilter.text.toLowerCase().split(/\s+/);
+    for (const entry of rows) entry.row.hidden = !words.every((word) => entry.words.includes(word)) || (motifFilter.tag && !tagsOf(entry.p).includes(motifFilter.tag));
+    for (const group of groups) { const found = [...group.querySelectorAll(".item")].some((row) => !row.hidden); group.hidden = !found; if (found && (motifFilter.text || motifFilter.tag)) group.open = true; }
+  };
+  const search = h("input", { type: "search", id: "motif-search", value: motifFilter.text, placeholder: "Suchen in Namen, Texten und Personen …", oninput: () => { motifFilter.text = search.value.trim(); filter(); } });
+  const tag = h("select", { id: "motif-tag", onchange: () => { motifFilter.tag = tag.value; filter(); } }, options([["", "alle Schlagwörter"], ...tags.map((name) => [name, name])], motifFilter.tag));
+  filter();
+  return [h("div", { className: "row" }, search, tag), groups];
+}
+function countChosen() {
+  for (const group of main.querySelectorAll("details.kind")) {
+    const boxes = [...group.querySelectorAll("input[type=checkbox]")], chosen = boxes.filter((box) => box.checked).length;
+    group.querySelector(".chosen").textContent = ` · ${boxes.length} ${boxes.length === 1 ? "Motiv" : "Motive"}${chosen ? `, ${chosen} gewählt` : ""}`;
+  }
+}
+
+let planCall = 0;
+/** Ask the server what the current selection costs; only the latest answer counts. */
+async function updatePlan() {
+  const line = document.getElementById("plan"), start = document.getElementById("start");
+  if (!line) return;
+  countChosen();
+  const call = ++planCall;
+  start.disabled = true;
+  const copy = document.getElementById("copy"); if (copy) copy.disabled = true;
+  const missing = [choice.focus && choice.focus !== "prompts" && (choice.focus === "llms" ? choice.llms.length : choice[choice.focus].size) < least() && (choice.against ? "ein neuer Kandidat" : "mindestens zwei Kandidaten"), choice.against && !choice.against.contestants.length && "Gegner", !choice.prompts.size && "Motive", !choice.models.size && "ein Bildmodell"].filter(Boolean);
+  if (missing.length) { line.textContent = `Es fehlt noch: ${missing.join(", ")}.`; return; }
+  line.textContent = "wird berechnet …";
+  let text;
+  try {
+    const p = await api("plan", selection());
+    const missing = p.total - p.cached;
+    text = (p.texts ? `${p.texts} Texte zu schreiben, ` : "") + `${p.total} Bilder, ${p.cached} schon vorhanden, ${missing} neu` + (missing ? ` (etwa ${minutes(p.seconds)})` : "") + `, ${p.heats} Runden zu bewerten`;
+    if (call === planCall) { start.disabled = !p.heats; if (copy) copy.disabled = !p.heats; }
+  } catch (error) { text = error.message; }
+  if (call === planCall) line.textContent = text;
+}
+/** What goes to the server: only choices the focus uses, so nothing hidden has an effect. */
+function selection() {
+  const used = usedKinds();
+  const fitting = new Set(library.prompts.filter((p) => fits(p, focusOf()?.needs || "")).map((p) => p.id));
+  return { ...choice, focus: choice.focus || "", extras: undefined, own_contestants: undefined, against: choice.against && { id: choice.against.id, contestants: choice.against.contestants }, llms: used.includes("llms") ? choice.llms.filter((l) => l.model) : [],
+    ...Object.fromEntries(KINDS.map((kind) => [kind, kind === "judges" || used.includes(kind) ? [...choice[kind]].filter((id) => kind !== "prompts" || fitting.has(id)) : []])) };
+}
+/** Choices that matter for each focus, apart from motifs: first what is compared, then what stays the same. */
+const FIXED = { models: ["looks", "views", "writers"], prompts: ["models", "looks"], looks: ["views", "models", "writers"], views: ["looks", "models", "writers"], writers: ["llms", "models", "looks", "views"], llms: ["writers", "models", "looks", "views"], "": ["models", "looks", "views", "writers", "llms"] };
+const usedKinds = () => ["prompts", choice.focus, ...FIXED[choice.focus]].filter(Boolean);
+
+/** A new test, set up like an old one, whose pictures compete with those of the old one. */
+async function startAgainst(id) {
+  await startEdit(id);
+  const ranked = (await api(`tests/${id}/result`)).rows.filter((row) => !row.group).map((row) => row.name).filter((name) => choice.own_contestants.includes(name));
+  const all = [...new Set([...ranked, ...choice.own_contestants])];
+  Object.assign(choice, { edit: null, text_per_seed: false, against: { id, name: choice.name, all, contestants: [...all] }, name: `${choice.name}, neue Runde`.slice(0, 80) });
+}
+
+/** Load the choices of a stored test into the form. */
+async function startEdit(id) {
+  const old = await api(`tests/${id}/configuration`);
+  Object.assign(choice, emptyChoice(), { ...old, edit: id, base: id }, Object.fromEntries(KINDS.map((kind) => [kind, new Set(old[kind])])));
+}
+const stopEdit = () => Object.assign(choice, emptyChoice());
+
+/** Everything but the tested thing starts with one sensible choice. */
+function chooseFocus(id) {
+  choice.focus = id;
+  if (id !== "models" && id !== "" && !choice.models.size) choice.models.add(library.models[0].id);
+  if (id !== "looks" && !choice.looks.size) choice.looks.add(library.default_look);
+  if (id !== "views" && !choice.views.size) choice.views.add(library.default_view);
+  if (id !== "writers" && id !== "" && !choice.writers.size) choice.writers.add(library.writers[0].id);
+}
+
+const llmAbout = (kind, p) => [p.note, `Modell: ${p.model || library.defaults[kind]?.model || "noch kein Standardmodell festgelegt, siehe „Sprachmodelle“"}`].filter(Boolean).join("\n");
+const PICK = {
+  models: { title: "Bildmodelle", many: "Mindestens zwei wählen.", one: "Eins genügt. Bei mehreren wird für jedes Modell eigens verglichen.", add: "Eigenes Modell-Preset anlegen", form: () => modelForm, about: modelInfo },
+  looks: { title: "Stil-Vorlagen", many: "Mindestens zwei wählen. Kopieren und ändern, um Formulierungen zu vergleichen.", one: "Gilt für Geschichten und für Prompts mit {style}. Bei mehreren wird für jeden Stil eigens verglichen.", add: "Eigenen Stil anlegen", form: () => textForm("looks"), about: (p) => p.text },
+  views: { title: "Perspektiven", many: "Mindestens zwei wählen: verschiedene Perspektiven oder verschiedene Texte für dieselbe.", one: "Gilt für Geschichten. Bei mehreren wird für jede Perspektive eigens verglichen.", add: "Eigene Perspektive anlegen", form: () => textForm("views"), about: (p) => p.text },
+  writers: { title: "Anweisung für die Aufbereitung", many: "Mindestens zwei wählen.", one: "Macht aus einer Geschichte den Bildprompt. Wird nur für Motive gebraucht, die eine Geschichte sind.", add: "Eigene Anweisung anlegen", form: () => llmForm("writers"), about: (p) => llmAbout("writers", p) },
+  judges: { title: "Bewerter", one: "Menschen bewerten immer, jeder unter seinem Alias. Zusätzlich können Modelle bewerten, die Bilder lesen; sie sehen nur Aufgabe und Bilder. Weitere kannst du auch später noch dazunehmen.", add: "Eigenen Bewerter anlegen", form: () => llmForm("judges"), about: (p) => llmAbout("judges", p) },
+  llms: { title: "Sprachmodell für die Aufbereitung", many: "Mindestens zwei hinzufügen.", one: "Freiwillig: ein Sprachmodell für alle Anweisungen. Sonst gilt das Modell der Anweisung oder das Standardmodell." },
+};
+
+/** The choices of one kind, with the form for own ones below. */
+function picker(kind, tested) {
+  const { title, many, one, add, form, about } = PICK[kind];
+  const box = h("div"), open = (preset) => { box.replaceChildren(form()(preset, () => box.replaceChildren())); box.scrollIntoView({ block: "nearest" }); };
+  const body = kind === "llms" ? llmPicker() : [h("div", { className: "items" }, library[kind].map((p) => item(kind, p, about(p), open))), h("p", {}, button(add, () => open(), "small")), box];
+  if (kind === "judges") return [h("p", { className: "dim" }, one), body];
+  return [h(tested ? "p" : "h2", tested ? { className: "dim" } : {}, tested ? many : title), !tested && h("p", { className: "dim" }, one), body];
+}
+
+const step = (title, body, className = "") => h("section", { className: "step " + className }, h("h2", {}, title), body);
+
+async function showNew() {
+  place = { chosen: choice, show: showNew };
+  library = await api("library");
+  for (const [kind, presets] of Object.entries(choice.extras || {})) library[kind].push(...presets.map((p) => ({ ...p, name: p.name + " (Kopie aus dem Test)" })));
+  const editing = choice.edit && h("p", {}, h("b", {}, `Du bearbeitest „${choice.name}“. `), "Beim Speichern gelten die aktuellen Fassungen aller Presets. Bewertungen bleiben für alle Bilder erhalten, die weiter dazugehören. ", button("Bearbeiten abbrechen", () => { stopEdit(); location.hash = "#tests"; }, "small"));
+  const card = (id, name, note) => { const node = h("button", { className: "focus", onclick: guarded(async () => { chooseFocus(id); await showNew(); }) }, h("b", {}, name), h("span", { className: "dim" }, note)); node.setAttribute("aria-pressed", choice.focus === id); return node; };
+  const steps = [step("1. Was willst du vergleichen?", h("div", { className: "foci" }, library.foci.map((f) => card(f.id, f.name, f.note)), card("", "Alles gegen alles", "Ohne festen Schwerpunkt: Jede Kombination tritt gegen jede an. Zeigt, was gut ist, aber nicht immer, woran es liegt.")))];
+  if (choice.against) steps.unshift(againstStep());
+  if (choice.focus !== null) steps.push(...choiceSteps(), startBar());
+  main.replaceChildren(...[editing, h("h1", {}, choice.edit ? "Test bearbeiten" : "Neuer Test"), ...steps].filter(Boolean));
+  await updatePlan();
+}
+
+/** The older pictures the new ones compete with. */
+function againstStep() {
+  const { against } = choice;
+  const boxes = against.all.map((name, i) => h("label", { style: "margin-right:18px" }, h("input", { type: "checkbox", checked: against.contestants.includes(name),
+    onchange: (e) => { against.contestants = e.target.checked ? [...against.contestants, name] : against.contestants.filter((n) => n !== name); updatePlan(); } }), ` ${name}`));
+  return step(`Gegner: Bilder aus „${against.name}“`, [h("p", { className: "dim" }, "Sie treten bei denselben Motiven gegen die neuen Bilder an und heißen im Ergebnis „alt: …“. Die besten stehen vorn; weniger Gegner heißt weniger zu bewerten. Ändere unten, was diesmal anders sein soll."), h("div", {}, boxes),
+    h("p", {}, button("Ohne Gegner weitermachen", async () => { choice.against = null; await showNew(); }, "small"))], "tested");
+}
+
+function choiceSteps() {
+  const focus = focusOf(), box = h("div"), open = (preset) => { box.replaceChildren(promptForm(preset, () => box.replaceChildren())); box.scrollIntoView({ block: "nearest" }); };
+  const hint = { story: "Hier zählen nur Geschichten, denn der Unterschied entsteht bei der Aufbereitung.", variants: "Jedes Motiv enthält die Fassungen, die gegeneinander antreten. Gleiche Namen über mehrere Motive werden zusammen ausgewertet.", style: "Geschichten und Prompts mit dem Platzhalter {style}. Bei „Stil offen“ ist alles außer dem Stil gleich, ganz ohne Sprachmodell." }[focus?.needs];
+  const motifs = [h("p", { className: "dim" }, hint || "Je mehr Motive, desto sicherer das Ergebnis."), motifGroups(open), h("p", {}, button("Eigenes Motiv anlegen", () => open(), "small")), box];
+  const fixed = FIXED[choice.focus].map((kind) => picker(kind, false));
+  const judges = picker("judges", false);
+  if (!focus) return [step("2. Motive", motifs), step("3. Kandidaten", fixed), step("4. Wer bewertet mit?", judges)];
+  if (focus.id === "prompts") return [step("2. Motive mit ihren Fassungen (wird verglichen)", motifs, "tested"), step("3. Bleibt gleich", fixed), step("4. Wer bewertet mit?", judges)];
+  return [step(`2. ${focus.name} (wird verglichen)`, picker(focus.id, true), "tested"), step("3. Motive", motifs), step("4. Bleibt gleich", fixed), step("5. Wer bewertet mit?", judges)];
+}
+
+function startBar() {
+  const check = (key, text, title) => h("label", { title }, h("input", { type: "checkbox", checked: choice[key], onchange: (e) => { choice[key] = e.target.checked; updatePlan(); } }), " ", text);
+  const count = h("input", { type: "number", min: 1, max: library.max_seeds, value: choice.count, style: "width:70px", oninput: (e) => { choice.count = Number(e.target.value); updatePlan(); } });
+  const finish = (path) => guarded(async () => { await api(path, { ...selection(), edit: null }); stopEdit(); location.hash = "#tests"; });
+  return h("div", { className: "start" },
+    h("label", { title: "Jeder Kandidat malt jedes Motiv so oft, immer mit demselben Prompt und denselben Einstellungen, nur der Seed ist anders. Jede Wiederholung ist eine eigene Runde." }, "Wiederholungen (nur der Seed ändert sich) ", count),
+    check("fresh", "Vorhandene neu generieren", "Nimmt neue Seeds, denn derselbe Seed ergibt dasselbe Bild. Die alten Bilder bleiben erhalten."),
+    (choice.text_per_seed || ["writers", "llms"].includes(choice.focus)) && check("text_per_seed", "Je Wiederholung neuen Text schreiben lassen", "Prüft, wie zuverlässig die Aufbereitung ist: Jede Wiederholung bekommt einen eigenen Bildprompt statt nur eines anderen Seeds."),
+    h("input", { placeholder: "Name des Tests (optional)", maxLength: 80, value: choice.name, oninput: (e) => { choice.name = e.target.value; } }),
+    h("button", { id: "start", className: "main", onclick: finish(choice.edit ? `tests/${choice.edit}/update` : "tests") }, choice.edit ? "Speichern und fortsetzen" : "Test starten"),
+    choice.edit && h("button", { id: "copy", onclick: finish("tests") }, "Als neuen Test starten"), h("span", { id: "plan" }));
+}
+
+// --- tests ---------------------------------------------------------------------
+
+const WAITING = {
+  image: () => "Der Bilddienst (sd-server) ist nicht erreichbar. Bewerten geht auch ohne ihn.",
+  text: (reason) => `Sprachmodell für die Aufbereitung nicht erreichbar, neuer Versuch alle 10 s: ${reason}`,
+  judge: (reason) => `Sprachmodell für die Bewertung nicht erreichbar, neuer Versuch alle 10 s: ${reason}`,
+};
+
+let currentTests = null; // the last answer of the server
+const openCards = new Set(); // the page is redrawn every few seconds
+
+/** What a test is about; also for tests without a focus. */
+const badge = (focus) => h("span", { className: "badge" }, focus ? "Vergleich: " + library.foci.find((f) => f.id === focus).name : "Alles gegen alles");
+/** Contestants and what is the same for all of them. */
+function testFacts(test) {
+  const labels = { models: "Bildmodell", looks: "Stil", views: "Perspektive", writers: "Aufbereitung", llms: "Sprachmodell" };
+  const fixed = Object.entries(labels).filter(([kind]) => kind !== test.focus && test[kind].length).map(([kind, label]) => `${label}: ${test[kind].join(", ")}`);
+  return [(test.focus || test.against) && h("p", {}, "Kandidaten: ", test.contestants.join(", ")), test.against && h("p", {}, `Tritt gegen Bilder aus „${test.against}“ an.`), h("p", { className: "dim" }, [...fixed, `vom ${createdOn(test)}`, `${test.prompts} ${test.prompts === 1 ? "Motiv" : "Motive"}, ${test.seeds.length} ${test.seeds.length === 1 ? "Durchgang" : "Wiederholungen (Seeds " + test.seeds.join(", ") + ")"}`].join(" · "))];
+}
+
+const HINTS = [[/DeviceLost/, "Die Grafikkarte hat sich verabschiedet: den Bilddienst neu starten, dann „Fortsetzen“."], [/memory|alloc/i, "Wahrscheinlich ist der Grafikspeicher voll: andere Programme schließen, dann „Fortsetzen“."],
+  [/hat keinen Bildprompt geschrieben/, "Das Sprachmodell hat abgelehnt oder zurückgefragt: Geschichte, Anweisung oder Sprachmodell ändern."], [/HTTP 40[13]/, "Schlüssel oder Zugriff prüfen, siehe „Sprachmodelle“."]];
+/** Why pictures are missing, with the pictures concerned. */
+const failureList = (failures) => failures.map(({ reason, pictures }) => h("div", {}, h("p", { className: "bad" }, `${pictures.length} ${pictures.length === 1 ? "Bild" : "Bilder"} nicht erzeugt. Grund: ${reason}`),
+  h("p", {}, HINTS.filter(([pattern]) => pattern.test(reason)).map(([, hint]) => hint).join(" ")), h("ul", { className: "dim" }, pictures.slice(0, 5).map((name) => h("li", {}, name)), pictures.length > 5 && h("li", {}, `und ${pictures.length - 5} weitere`))));
+
+/** How far a test is, what is happening right now, and why pictures are missing. */
+function testProgress(test, status) {
+  const done = test.total - test.open - test.failed, waiting = Object.entries(status.offline).filter(([, tests]) => tests[test.id]);
+  const doing = Object.entries(status.busy).filter(([, id]) => id === test.id).map(([name]) => status.doing[name]);
+  const others = !doing.length && Object.keys(status.busy).length > 0;
+  let state = test.failed ? `${test.failed} nicht erzeugt` : "alle Bilder fertig";
+  if (test.open) state = test.state === "paused" ? (test.failed ? "angehalten wegen Fehlern" : "angehalten, weiter mit „Fortsetzen“") : doing.length ? `noch etwa ${minutes(test.seconds)}` : others ? "wartet, bis ein anderer Test fertig ist" : "wartet";
+  return [h("progress", { max: test.total, value: done }), h("p", {}, `${done} von ${test.total} Bildern, ${state}`), doing.map((text) => h("p", { className: "dim" }, "Gerade: " + text)),
+    test.open > 0 && test.waiting > 0 && h("p", { className: "dim" }, `Eine Runde lässt sich erst bewerten, wenn alle ihre Kandidaten fertig sind (noch offen: ${test.waiting}). Gemalt wird Modell für Modell, deshalb werden die ersten Runden spät fertig.`),
+    waiting.map(([name, tests]) => h("p", { className: "bad" }, WAITING[name](tests[test.id]))), failureList(test.failures)];
+}
+/** The same for the pages of one test. */
+async function progressOf(id) {
+  const status = await api("tests"), test = status.tests.find((t) => t.id === id);
+  return test && (test.open || test.failed) ? testProgress(test, status) : [];
+}
+/** Start voting from zero; votes of everybody else stay. */
+const voteAgain = (id) => button("Neu bewerten", async () => {
+  if (!confirm(`Bewertungen von ${alias || "„Ohne Alias“"} in diesem Test löschen und bei 0 anfangen? Die Bilder und die Bewertungen der anderen bleiben.`)) return;
+  await api(`tests/${id}/reset`, { alias: alias || "" });
+  if (location.hash === "#vote/" + id) await route(); else location.hash = "#vote/" + id;
+});
+
+/** Give a test other judge models, also long after it was finished. */
+async function showJudges(id, chosen) {
+  library = await api("library");
+  const old = await api(`tests/${id}/configuration`), before = chosen || { judges: new Set(old.judges) };
+  library.judges.push(...old.extras.judges.map((p) => ({ ...p, name: p.name + " (Kopie aus dem Test)" })));
+  place = { chosen: before, show: () => showJudges(id, before) };
+  main.replaceChildren(h("h1", {}, `Bewerter für „${old.name}“`), step("Modelle, die mitbewerten", picker("judges", false)),
+    h("div", { className: "start" }, h("button", { className: "main", onclick: guarded(async () => { await api(`tests/${id}/judges`, { judges: [...before.judges] }); location.hash = "#tests"; }) }, "Speichern"), button("Abbrechen", () => { location.hash = "#tests"; }),
+      h("span", { className: "dim" }, "Neue Bewerter fangen sofort an. Bilder und vorhandene Bewertungen bleiben.")));
+}
+
+const exporting = { results: true, pictures: true }; // what goes into an export besides the settings
+const exportOption = (key, text) => h("label", { style: "margin-right:14px" }, h("input", { type: "checkbox", checked: exporting[key], onchange: (e) => { exporting[key] = e.target.checked; } }), " ", text);
+const download = (id) => h("a", { href: `/api/tests/${id}/export${exporting.results ? "/results" : ""}${exporting.pictures ? "/pictures" : ""}`, download: "" }).click();
+
+function testCard(test, status) {
+  const act = (path) => async () => { await api(`tests/${test.id}/${path}`, {}); await showTests(); };
+  const remove = async () => { if (confirm(`Test „${test.name}“ mit allen Bewertungen löschen? Die Bilder bleiben im Cache.`)) await act("delete")(); };
+  const reset = async () => { if (confirm(`Alle Bewertungen von „${test.name}“ löschen, auch die der Modelle? Die Bilder bleiben, die Modelle bewerten sofort neu.`)) await act("reset")(); };
+  const restart = async () => { if (confirm(`„${test.name}“ neu starten? Alle Texte und Bilder werden mit neuen Seeds neu erzeugt, die Bewertungen gelöscht. Die bisherigen Bilder bleiben im Cache.`)) await act("restart")(); };
+  const mine = mineOf(test), judges = test.voters.filter((v) => !v.human), working = (test.open > 0 || judges.some((v) => !v.error && v.left)) && test.state === "running";
+  const copy = async () => { await startEdit(test.id); Object.assign(choice, { edit: null, text_per_seed: false, name: `${choice.name} (Kopie)`.slice(0, 80) }); location.hash = "#new"; };
+  return h("div", { className: "test" }, h("h2", { style: "margin-top:0" }, test.name, badge(test.focus)), testFacts(test),
+    testProgress(test, status), !mine.votes && mine.left > 0 && h("p", {}, `${alias || "Du"}: noch nicht bewertet`), test.voters.filter((v) => v.votes || !v.human).map((v) => h("p", { className: v.error ? "bad" : "dim" }, `${v.name}: ${v.votes} Bewertungen, ` + (v.error ? `angehalten: ${v.error}` : v.left ? `mindestens ${v.left} offen` : test.waiting ? "weitere folgen mit den nächsten Bildern" : v.votes ? "fertig" : "nichts zu bewerten"))),
+    test.changed.length > 0 && h("p", {}, `Seit dem Start geändert: ${test.changed.join(", ")}. Der Test nutzt noch die alte Fassung. `, button("Neue Fassung übernehmen", act("refresh"), "small")),
+    h("p", {}, button(mine.left ? `Bewerten (${mine.left} offen)` : "Bewerten", () => { location.hash = "#vote/" + test.id; }, mine.left ? "main" : ""), button("Ergebnis (zeigt die Namen)", () => { location.hash = "#result/" + test.id; }, !mine.left && mine.votes ? "main" : ""), mine.votes > 0 && voteAgain(test.id),
+      button("Bewerter", () => { location.hash = "#judges/" + test.id; }), button("Test kopieren", copy), test.open < test.total && button("Neuer Test dagegen", async () => { await startAgainst(test.id); location.hash = "#new"; }),
+      working && button("Anhalten", act("pause")), (test.failed > 0 || test.state === "paused" || test.voters.some((v) => v.error)) && button("Fortsetzen", act("resume"))),
+    h("details", { open: openCards.has(test.id), ontoggle: (e) => openCards[e.target.open ? "add" : "delete"](test.id) }, h("summary", { className: "dim" }, "Neu starten, ändern, exportieren oder löschen"),
+      h("p", {}, button("Neu starten", restart), button("Bearbeiten", async () => { await startEdit(test.id); location.hash = "#new"; }), judges.some((v) => v.votes) && button("Auch die Modelle neu bewerten lassen", reset), button("Test löschen", remove)),
+      h("p", {}, "Einstellungen, Seeds und Texte ", exportOption("results", "mit Ergebnissen"), exportOption("pictures", "mit Bildern"), button("Exportieren", () => download(test.id)))));
+}
+
+// What the list shows; survives switching between the pages.
+const wanted = { text: "", focus: "any", model: "", writer: "", done: false, open: false };
+/** Everything painted and judged by me and the models: nothing left to do here. */
+const isDone = (t) => !t.open && !t.failed && !t.waiting && mineOf(t).votes > 0 && !mineOf(t).left && t.voters.every((v) => v.human || (!v.left && !v.error));
+const createdOn = (test) => test.id.replace(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d).*/, "$3.$2.$1");
+const writerName = (label) => label.replace(/ \([^()]*\)$/, "");
+/** Every word of the search has to be somewhere in the test. */
+function matches(test) {
+  const all = [test.name, createdOn(test), ...test.motifs, ...test.contestants, ...test.models, ...test.writers, ...test.looks, ...test.views, ...test.llms, ...test.voters.map((v) => v.name)].join(" ").toLowerCase();
+  return (wanted.focus === "any" || test.focus === wanted.focus) && (!wanted.model || test.models.includes(wanted.model)) && (!wanted.writer || test.writers.map(writerName).includes(wanted.writer))
+    && wanted.text.toLowerCase().split(/\s+/).every((word) => all.includes(word));
+}
+
+/** Search and filters above the list; built once, so that the refresh does not disturb typing. */
+function testFilters(status, redraw) {
+  const names = (of) => [...new Set(status.tests.flatMap(of))].sort((a, b) => a.localeCompare(b)).map((name) => [name, name]);
+  const select = (key, label, entries) => h("label", {}, label + " ", h("select", { id: "filter-" + key, onchange: (e) => { wanted[key] = e.target.value; redraw(); } }, options(entries, wanted[key])));
+  const reset = () => { Object.assign(wanted, { text: "", focus: "any", model: "", writer: "" }); return showTests(); };
+  const panel = h("div", { className: "start", style: `position:static;margin:0 0 12px;${wanted.open ? "" : "display:none"}` },
+    h("input", { type: "search", id: "search", value: wanted.text, placeholder: "Name, Motiv, Modell, Datum …", style: "flex:1;min-width:240px", oninput: (e) => { wanted.text = e.target.value.trim(); redraw(); } }),
+    select("focus", "Vergleich", [["any", "alle"], ...library.foci.map((f) => [f.id, f.name]), ["", "Alles gegen alles"]]),
+    select("model", "Bildmodell", [["", "alle"], ...names((t) => t.models)]), select("writer", "Aufbereitung", [["", "alle"], ...names((t) => t.writers.map(writerName))]), button("Filter zurücksetzen", reset));
+  const toggle = () => { wanted.open = !wanted.open; panel.style.display = wanted.open ? "" : "none"; if (wanted.open) panel.querySelector("#search").focus(); };
+  return [h("p", {}, button("Suchen und filtern", toggle), " ", h("label", { style: "margin-left:14px" }, h("input", { type: "checkbox", id: "show-done", checked: wanted.done, onchange: (e) => { wanted.done = e.target.checked; redraw(); } }), " Abgeschlossene anzeigen")), panel];
+}
+
+/** The cards that fit, and how many finished ones are hidden. */
+function testList(status) {
+  const fitting = status.tests.filter(matches), shown = fitting.filter((test) => wanted.done || !isDone(test)), hidden = fitting.length - shown.length;
+  const filtered = fitting.length < status.tests.length && `Filter aktiv: ${fitting.length} von ${status.tests.length} Tests passen. `;
+  const none = !status.tests.length ? ["Noch kein Test. ", h("a", { href: "#new" }, "Neuen Test anlegen")] : !fitting.length ? "Kein Test passt zu Suche und Filter." : "Kein offener Test.";
+  return [filtered && h("p", { className: "dim" }, filtered), !shown.length && h("p", {}, none), shown.map((test) => testCard(test, status)),
+    hidden > 0 && h("p", { className: "dim" }, `${hidden} ${hidden === 1 ? "abgeschlossener Test" : "abgeschlossene Tests"} ausgeblendet. `, button("Einblenden", () => { document.getElementById("show-done").click(); }, "small"))].flat(Infinity).filter(Boolean);
+}
+
+/** Choose an exported test and add it to the list. */
+function importButton() {
+  const file = h("input", { type: "file", id: "import", accept: ".zip,application/zip", style: "display:none", onchange: guarded(async () => {
+    const response = await fetch("/api/import", { method: "POST", headers: { "Content-Type": "application/zip" }, body: file.files[0] }), answer = await response.json();
+    file.value = "";
+    if (!response.ok) throw new Error(answer.error);
+    alert([`„${answer.name}“ ist importiert.`, answer.missing ? `Es fehlen ${answer.missing} Bilder; „Fortsetzen“ malt sie mit denselben Prompts und Seeds.` : "Alle Bilder sind da.", ...answer.warnings].join("\n\n"));
+    wanted.done = true; await showTests();
+  }) });
+  return [file, button("Test importieren", () => file.click(), "small")];
+}
+
+async function showTests() {
+  library ??= await api("library");
+  const status = await api("tests");
+  if (location.hash !== "#tests") return;
+  const list = h("div", { id: "tests" }), redraw = () => list.replaceChildren(...testList(currentTests));
+  currentTests = status;
+  main.replaceChildren(h("h1", {}, "Tests ", importButton()), ...(status.tests.length ? testFilters(status, redraw) : []), list);
+  redraw();
+  clearTimeout(timer);
+  timer = setTimeout(guardedRefresh, 4000);
+}
+/** Only the cards are redrawn; the search field keeps its focus. */
+async function refreshTests() {
+  const status = await api("tests"), list = document.getElementById("tests");
+  if (location.hash !== "#tests" || !list) return;
+  currentTests = status;
+  list.replaceChildren(...testList(status));
+  clearTimeout(timer);
+  timer = setTimeout(guardedRefresh, 4000);
+}
+/** Background refresh: a short outage of the page's server must not open a dialog every few seconds. */
+async function guardedRefresh() {
+  if (location.hash !== "#tests") return;
+  try { await refreshTests(); } catch (error) { console.error(error); timer = setTimeout(guardedRefresh, 4000); }
+}
+
+// --- voting ----------------------------------------------------------------------
+
+let busy = false;
+async function showQuestion(id, q) {
+  const send = (path, body) => guarded(async () => {
+    if (busy) return; // a double click must not vote on the next pair
+    busy = true;
+    try { await showQuestion(id, await api(`tests/${id}/${path}`, { ...body, alias: alias || "" })); } finally { busy = false; }
+  });
+  const picked = Object.fromEntries((q.pair || []).map((key) => [key, new Set(q.marks[key])]));
+  const notes = Object.fromEntries((q.pair || []).map((key) => [key, h("input", { className: "note", maxLength: 1000, value: q.notes[key], placeholder: "Notiz zu diesem Bild (optional)" })]));
+  const bothNote = h("input", { maxLength: 1000, placeholder: "Notiz zu beiden (optional)", style: "width:min(380px,90%)", title: "Wird nur bei „Gleich gut“ und „Beide unbrauchbar“ gespeichert." });
+  const answer = (value) => (event) => send("vote", { pair: q.pair, answer: value, note: ["tie", "unusable"].includes(value) ? bothNote.value : "", notes: Object.fromEntries(q.pair.map((key) => [key, notes[key].value])), marks: Object.fromEntries(q.pair.map((key) => [key, [...picked[key]]])) })(event);
+  const footer = h("p", {}, h("button", { onclick: send("undo", {}), id: "Backspace" }, "Letzte Wahl zurücknehmen (Rücktaste)"), " ", q.voted !== 0 && voteAgain(id), " ", h("a", { href: "#result/" + id }, "Ergebnis (zeigt die Namen)"));
+  if (!q.pair) {
+    const progress = await progressOf(id);
+    const text = q.waiting ? "Im Moment gibt es nichts zu bewerten" : progress.length && !q.voted ? "Nichts zu bewerten" : `Alles bewertet, danke${alias ? ", " + alias : ""}!`;
+    main.replaceChildren(h("h1", {}, text), ...(q.voted && !q.waiting ? [h("p", { className: "dim" }, "Jeder Alias bewertet einen Test einmal. „Neu bewerten“ ersetzt deine bisherigen Bewertungen.")] : []), ...progress.flat(Infinity).filter(Boolean), footer);
+    if (q.waiting) timer = setTimeout(() => location.hash === "#vote/" + id && route(), 10000);
+    return;
+  }
+  const chip = (key, label) => {
+    const node = h("button", { className: "chip" + (picked[key].has(label) ? " on" : ""), onclick: () => { picked[key][picked[key].has(label) ? "delete" : "add"](label); node.classList.toggle("on"); } }, label);
+    return node;
+  };
+  const picture = (key, arrow) => h("div", {}, h("button", { className: "picture", id: arrow, onclick: answer(key) }, h("img", { src: "/img/" + key, alt: arrow === "ArrowLeft" ? "Linkes Bild" : "Rechtes Bild" })),
+    h("div", { className: "chips" }, q.known_marks.map((label) => chip(key, label))), notes[key]);
+  const [left, right] = q.pair;
+  main.replaceChildren(h("div", { className: "vote" }, h("h1", {}, library.foci.find((f) => f.id === q.focus)?.question || "Welches Bild ist besser?"), h("p", { className: "dim" }, `${q.name}${repeated(q)} · Platz ${q.place} · noch mindestens ${q.left} Entscheidungen`), h("p", { className: "dim task" }, q.text),
+    h("div", { className: "pair" }, picture(left, "ArrowLeft"), picture(right, "ArrowRight")),
+    h("p", {}, h("span", { className: "dim" }, "Besseres Bild anklicken oder ← / → "), h("button", { id: "ArrowDown", onclick: answer("tie") }, "Gleich gut (↓)"), " ", h("button", { id: "x", onclick: answer("unusable") }, "Beide unbrauchbar (x)"), " ", bothNote), footer));
+}
+addEventListener("keydown", (event) => {
+  if (!location.hash.startsWith("#vote/") || event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.target.tagName === "INPUT") return;
+  const target = ["ArrowLeft", "ArrowRight", "ArrowDown", "Backspace", "x"].includes(event.key) && document.getElementById(event.key);
+  if (target) { event.preventDefault(); target.click(); }
+});
+
+// --- result ------------------------------------------------------------------------
+
+/** One picture with everything needed to follow the decision. */
+const placeCard = (p, title) => h("div", { className: "card" }, h("a", { href: "/img/" + p.key, target: "_blank" }, h("img", { src: "/img/" + p.key, loading: "lazy", alt: "" })), `${title}${p.names.join(" = ")}, Seed ${p.seed}${p.seconds ? `, ${String(p.seconds).replace(".", ",")} s` : ""}`,
+  (p.unusable || p.marks.length > 0) && h("div", { className: "bad" }, [p.unusable && "unbrauchbar", ...p.marks].filter(Boolean).join(", ")),
+  p.note && h("div", { className: "dim" }, `Notiz: ${p.note}`),
+  h("details", {}, h("summary", { className: "dim" }, "Prompt und Auftrag"), h("p", { className: "small-text" }, p.request.prompt), h("pre", { className: "small-text" }, JSON.stringify({ ...p.request, prompt: undefined }, null, 1))));
+
+function verdict(r, nameOf) {
+  const [a, b] = r.pair;
+  if (r.answer === "tie") return `${nameOf(a)} und ${nameOf(b)} gleich gut`;
+  if (r.answer === "unusable") return `${nameOf(a)} und ${nameOf(b)} unbrauchbar`;
+  return `${nameOf(r.answer)} vor ${nameOf(r.answer === a ? b : a)}`;
+}
+
+function motifSection(m) {
+  const all = [...m.places, ...m.others], nameOf = (key) => all.find((p) => p.key === key).names.join(" = ");
+  return h("section", {}, h("h2", {}, `${m.name}${repeated(m)}${m.open ? " (noch offen)" : ""}`), h("div", { className: "places" }, m.places.map((p, i) => placeCard(p, `${i + 1}. `))),
+    m.others.length > 0 && h("details", {}, h("summary", {}, `${m.others.length} weitere Bilder`), h("div", { className: "places" }, m.others.map((p) => placeCard(p, "")))),
+    m.reasons.length > 0 && h("details", {}, h("summary", {}, "Begründungen und Notizen"), h("ul", {}, m.reasons.map((r) => h("li", {}, `${r.by}: ${verdict(r, nameOf)}. ${r.text}`)))));
+}
+/** " · Wiederholung 1 von 2" if there are several. */
+const repeated = ({ repetition }) => repetition ? ` · Wiederholung ${repetition[0]} von ${repetition[1]}` : "";
+const table = (head, rows) => h("div", { className: "scroll" }, h("table", {}, h("tr", {}, head.map((t) => h("th", {}, t))), rows.map((row) => h("tr", {}, row.map((cell) => h("td", {}, String(cell)))))));
+const percent = (part, all) => all ? `${part} von ${all} (${Math.round(100 * part / all)} %)` : "–";
+
+/** The answer to the question of the test in one sentence. */
+function headline(r) {
+  const total = r.rows.filter((row) => !row.group), isOld = (row) => row.name.startsWith("alt: ");
+  const against = total.some(isOld) && total.some((row) => !isOld(row)); // then the question is: is the new one better?
+  const [first, second] = against ? [total.find(isOld), total.find((row) => !isOld(row))].sort((a, b) => total.indexOf(a) - total.indexOf(b)) : total;
+  if (!second) return null;
+  const duel = r.direct.find((d) => [d.better, d.worse].includes(first.name) && [d.better, d.worse].includes(second.name));
+  const lead = first.points === second.points ? `Kein klarer Sieger: „${first.name}“ und „${second.name}“ liegen gleichauf.` : `Vorn liegt „${first.name}“ vor „${second.name}“.`;
+  const proof = !duel ? "" : duel.clear ? ` Im direkten Vergleich ${duel.won} : ${duel.lost} für „${duel.better}“, das ist deutlich.` : ` Im direkten Vergleich ${duel.won} : ${duel.lost}${duel.won === duel.lost ? "" : ` für „${duel.better}“`}. Das kann noch Zufall sein, mehr Motive oder Wiederholungen geben Sicherheit.`;
+  return h("p", { className: "headline" }, (r.open || r.waiting ? "Zwischenstand: " : "") + lead + proof);
+}
+
+const weighing = { mode: readSetting("weighing") || "split", weight: Number(readSetting("weight") ?? 1), models: JSON.parse(readSetting("modelWeights") || "{}") }; // how people and models count together
+/** Weights in the form of the server; only what differs from 1. */
+const modelWeights = (voters) => voters.filter((v) => !v.human && (weighing.models[v.id] ?? 1) !== 1).map((v) => `${v.id}=${weighing.models[v.id]}`);
+
+/** Whose votes to show: a list of [title, view for the server]. */
+function viewsOf(voters, single) {
+  const some = (human) => voters.some((v) => v.human === human && v.votes);
+  if (single !== undefined) return [["", single]];
+  if (!some(false)) return [["", "@humans"]];
+  const own = modelWeights(voters), judges = ["@judges", own.join(",")].filter(Boolean).join(":");
+  if (!some(true)) return [["", judges]];
+  return weighing.mode === "all" ? [["", `@all:${[weighing.weight, ...own].join(",")}`]] : [["Menschen", "@humans"], ["Modelle", judges]];
+}
+
+/** Choose between single voters, people and models apart, or everybody together with a weight. */
+function weighingBar(id, voters, single) {
+  if (voters.filter((v) => v.votes).length < 2) return null;
+  const mixed = voters.some((v) => v.human && v.votes) && voters.some((v) => !v.human && v.votes);
+  const entries = [...(mixed ? [["split", "Menschen und Modelle getrennt"], ["all", "Alle zusammen"]] : [["split", "Alle zusammen"]]), ...voters.filter((v) => v.votes).map((v) => ["voter:" + (v.id || "user"), `Nur ${v.name}`])];
+  const select = h("select", { id: "weighing", onchange: guarded(async () => {
+    if (select.value.startsWith("voter:")) { location.hash = `#result/${id}/${select.value.slice(6)}`; return; }
+    weighing.mode = select.value; writeSetting("weighing", weighing.mode);
+    if (single === undefined) await route(); else location.hash = "#result/" + id;
+  }) }, options(entries, single === undefined ? (mixed ? weighing.mode : "split") : "voter:" + single));
+  const factor = (id, value, save) => { const input = h("input", { id, type: "number", min: 0, max: 100, step: 0.5, value, style: "width:80px", onchange: guarded(async () => { save(input.value === "" ? 1 : Math.min(100, Math.max(0, Math.round(Number(input.value) * 100) / 100))); await route(); }) }); return input; };
+  const models = voters.filter((v) => !v.human && v.votes), together = mixed && weighing.mode === "all";
+  const factors = single === undefined && [together && h("label", {}, "Menschen je ", factor("weight", weighing.weight, (value) => { weighing.weight = value; writeSetting("weight", value); })),
+    (together || models.length > 1) && models.map((v) => h("label", {}, v.name + " ", factor("weight-" + v.id, weighing.models[v.id] ?? 1, (value) => { weighing.models[v.id] = value; writeSetting("modelWeights", JSON.stringify(weighing.models)); })))].flat().filter(Boolean);
+  return [h("p", {}, h("label", {}, "Wertung: ", select)), factors.length > 0 && h("p", { style: "display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center" }, h("span", { className: "dim" }, "Gewicht (0 = zählt nicht):"), factors)];
+}
+
+/** Does the best choice depend on something else? One table per pair, e.g. language model x instruction; the best of a column is bold. */
+function interplayTable({ rows, columns, row_names, column_names, cells, comparable }) {
+  const cell = (row, column) => cells[row]?.[column], text = (value) => String(value).replace(".", ",");
+  const bestOf = (candidates) => { const top = Math.max(...candidates.map(([, c]) => c.points)); return candidates.filter(([, c]) => c.points === top).map(([name]) => name); };
+  const winners = column_names.map((column) => bestOf(row_names.filter((row) => cell(row, column)).map((row) => [row, cell(row, column)])));
+  const everywhere = row_names.filter((row) => winners.every((names) => names.includes(row)));
+  const verdict = everywhere.length ? `„${everywhere.join("“ und „")}“ liegt bei jeder Wahl vorn.`.replace(/“ und „(.*) liegt/, "“ und „$1 liegen") : `Es kommt darauf an: ${column_names.map((column, i) => `bei „${column}“ liegt „${winners[i].join("“ und „")}“ vorn`).join(", ")}.`;
+  const all = comparable && bestOf(row_names.flatMap((row) => column_names.filter((column) => cell(row, column)).map((column) => [`${row} mit ${column}`, cell(row, column)])));
+  const show = (row, column, i) => { const c = cell(row, column); if (!c) return "–"; const content = `${text(c.points)} Punkte je Bild, ${c.won} von ${c.decided} Duellen`; return winners[i].includes(row) ? h("b", {}, content) : content; };
+  return [h("h2", {}, `${rows} und ${columns} im Zusammenspiel`), h("p", {}, verdict, all && ` Beste Kombination: „${all.join("“ und „")}“.`),
+    h("div", { className: "scroll" }, h("table", {}, h("tr", {}, h("th", {}, rows), column_names.map((name) => h("th", {}, name))), row_names.map((row) => h("tr", {}, h("td", {}, row), column_names.map((column, i) => h("td", {}, show(row, column, i))))))),
+    h("p", { className: "dim" }, comparable ? "Fett: das Beste jeder Spalte. Alle Bilder sind gegeneinander angetreten, die Werte sind überall vergleichbar." : "Fett: das Beste jeder Spalte. Angetreten sind nur Bilder derselben Spalte; welche Kombination insgesamt die beste ist, zeigt ein Test „Alles gegen alles“.")];
+}
+
+/** Tables of one view. */
+function resultTables(r) {
+  const text = (value) => String(value).replace(".", ","), total = r.rows.filter((row) => !row.group), single = r.rows.filter((row) => row.group);
+  const columns = ["Kandidat", "Punkte", "Platz 1", "Duelle gewonnen", "Gleich gut", "Bilder unbrauchbar"], cells = (row) => [row.name, text(row.points), text(row.firsts), `${row.won} von ${row.duels}`, row.tied, row.unusable];
+  const grouped = (rows) => rows.map((row, i) => [i && rows[i - 1].group === row.group ? "" : row.group, ...cells(row)]), stats = r.statistics;
+  const seconds = (value) => value ? `${text(value[0])} s` + (value[1] === value[2] ? "" : ` (${text(value[1])} bis ${text(value[2])})`) : "–", writing = stats.contestants.some((c) => c.writing);
+  const more = total.length > 0 && h("details", {}, h("summary", {}, "Weitere Statistiken"),
+    table(["Kandidat", "Bilder", "Malzeit je Bild", ...(writing ? ["Schreibzeit je Text"] : []), "Gewinnquote", "Wahrscheinlicher Bereich", "Punkte je Runde", "Schwankung", "Punkte je Minute"],
+      stats.contestants.map((c) => [c.name, c.pictures, seconds(c.seconds), ...(writing ? [seconds(c.writing)] : []), c.win_rate === null ? "–" : `${c.win_rate} %`, c.win_range ? `${c.win_range[0]} bis ${c.win_range[1]} %` : "–", text(c.mean_points), c.deviation === null ? "–" : text(c.deviation), c.points_per_minute === null ? "–" : text(c.points_per_minute)])),
+    h("p", { className: "dim" }, "Zeiten: Median (kürzeste bis längste), ohne das Laden der Modelle. Gewinnquote: entschiedene Duelle; der wahre Wert liegt mit 95 % Sicherheit im angegebenen Bereich. Schwankung: 0 = in jeder Runde gleich gut. Punkte je Minute: Qualität im Verhältnis zur Malzeit."),
+    stats.repetition.length > 0 && [h("h2", {}, "Nach Wiederholung"), table(["Durchgang", ...columns], grouped(stats.repetition))]);
+  return [headline(r), r.open > 0 && h("p", { className: "dim" }, `Runden mit offenen Bewertungen: ${r.open}`),
+    total.length ? table(columns, total.map(cells)) : h("p", {}, "Noch keine Bewertung."),
+    single.length > total.length && h("details", {}, h("summary", {}, "Nach Motiven"), table(["Motiv", ...columns], grouped(single))), r.interplay.map(interplayTable), more,
+    r.direct.length > 0 && [h("h2", {}, "Direkte Vergleiche"), h("p", { className: "dim" }, "Nur Duelle, in denen sich genau eine Sache unterscheidet. „Deutlich“ heißt: Bei gleich guten Kandidaten käme so ein Ergebnis in weniger als 5 % der Fälle zustande."),
+      table(["Was", "Besser", "Schlechter", "Duelle", "Unterschied"], r.direct.map((d) => [d.what, d.better, d.worse, `${d.won} : ${d.lost}`, d.clear ? "deutlich" : "nicht gesichert"]))],
+    r.faults.length > 0 && [h("h2", {}, "Fehlermarken"), table(["Kandidat", "Bilder mit diesem Fehler"], r.faults.map((f) => [f.name, Object.entries(f.marks).map(([label, n]) => `${label}: ${n}`).join(", ")]))]];
+}
+
+async function showResult(id, single) {
+  library ??= await api("library");
+  const load = (view) => api(`tests/${id}/result/${view}`), overall = await load(single ?? "@humans");
+  const parts = await Promise.all(viewsOf(overall.voters, single).map(async ([title, view]) => [title, view === overall.view ? overall : await load(view)]));
+  const [, r] = parts[0], agree = r.agreement;
+  const several = parts.length < 2 && /^@/.test(r.view) && r.voters.filter((v) => v.votes).length > 1;
+  main.replaceChildren(...[h("h1", {}, `Ergebnis: ${r.name}`, badge(r.focus)), weighingBar(id, r.voters, single), (r.waiting || r.failures.length > 0) && await progressOf(id),
+    h("p", { className: "dim" }, "Platz 1 bis 3 jeder Runde gibt 3, 2, 1 Punkte, bei „gleich gut“ werden sie geteilt. ", several && "Bei mehreren Bewertern zählt der gewichtete Durchschnitt, in jedem Duell die gewichtete Mehrheit. ", r.waiting > 0 && `Runden, die noch auf Bilder warten: ${r.waiting}. `, h("a", { href: "#vote/" + id }, "Zur Bewertung"), " ", h("a", { href: "#judges/" + id }, "Bewerter hinzufügen"), " ", r.voters.some((v) => v.human && v.votes && (alias ? v.name.toLowerCase() === alias.toLowerCase() : !v.id)) && voteAgain(id)),
+    parts.map(([title, part]) => title ? h("section", { className: "step" }, h("h1", {}, title), resultTables(part)) : resultTables(part)),
+    agree.length > 0 && [h("h2", {}, "Wie einig sind sich die Bewerter?"), table(["Bewerter", "Entscheidet wie die (anderen) Menschen", "Bleibt bei vertauschter Reihenfolge dabei"], agree.map((a) => [a.name, percent(a.same, a.common), a.human ? "" : percent(a.sure, a.votes)]))],
+    parts.map(([title, part], i) => title ? h("details", { open: !i }, h("summary", {}, h("b", {}, `Bilder in der Reihenfolge: ${title}`)), part.motifs.map(motifSection)) : part.motifs.map(motifSection))].flat(Infinity).filter(Boolean));
+}
+
+// --- language models -----------------------------------------------------------------
+
+const LLM_HELP = {
+  writers: "Machen aus dem Text einer Geschichte einen Bildprompt. Zwei Aufbereiter, die sich nur in Modell oder Anweisung unterscheiden, zeigen, was besser funktioniert. Platzhalter: {story}, {people}, {background}, {hints} (Hinweise von Stil und Perspektive), {style} (fehlt er, setzt die App den Stil selbst vor den Prompt), {view} (Perspektive mit Schreibhinweisen), {view_short} (nur ihr erster Satz).",
+  judges: "Modelle, die Bilder lesen können. Jedes Paar wird zweimal gefragt, mit vertauschter Reihenfolge; widerspricht sich das Modell, zählt es als „gleich gut“. Platzhalter: {task}, {style}, {marks} (Fehlermarken).",
+};
+
+function connectionForm(preset, close) {
+  const save = guarded(async () => { const f = form.elements; await api("connections", { id: preset?.id, name: f.name.value, url: f.url.value, key: f.key.value }); await showLlm(); });
+  const form = h("form", { className: "own", onsubmit: save }, field("Name", h("input", { name: "name", required: true, value: preset?.name || "" })),
+    field("Adresse", h("input", { name: "url", required: true, placeholder: "https://server/v1", value: preset?.url || "" })),
+    field("API-Schlüssel", h("input", { name: "key", type: "password", autocomplete: "off", placeholder: preset?.has_key ? "gespeichert, leer lassen zum Behalten" : "optional" })),
+    h("p", { className: "wide dim" }, "Der Schlüssel liegt nur für dich lesbar im Datenordner der App und wird nie wieder angezeigt. Eine neue Adresse braucht ihn neu."),
+    h("div", { className: "wide" }, h("button", { className: "main" }, "Speichern"), " ", button("Abbrechen", close)));
+  return form;
+}
+
+function llmForm(kind) {
+  return (preset, close) => {
+    const { chosen, show } = place;
+    const names = h("datalist", { id: "model-names" });
+    const connection = h("select", { name: "connection" }, options([["", "Standardmodell"], ...library.connections.map((c) => [c.id, c.name])], preset?.connection ?? ""));
+    const load = async () => { names.replaceChildren(...(await api(`connections/${connection.value}/models`)).map((m) => h("option", { value: m }))); form.elements.model.focus(); };
+    const save = guarded(async () => {
+      const f = form.elements;
+      let extra;
+      try { extra = JSON.parse(f.extra.value || "{}"); } catch { throw new Error("Weitere Parameter sind kein gültiges JSON."); }
+      const saved = await api(kind, { id: preset?.custom ? preset.id : null, name: f.name.value, connection: f.connection.value, model: f.model.value, template: f.template.value, extra,
+      }); chosen[kind].add(saved.id); await show();
+    });
+    const model = h("input", { name: "model", value: preset?.model || "" }); model.setAttribute("list", "model-names");
+    const form = h("form", { className: "own", onsubmit: save }, field("Name", h("input", { name: "name", required: true, maxLength: 80, value: preset ? preset.name + (preset.custom ? "" : " (Kopie)") : "" })),
+      h("p", { className: "wide dim" }, LLM_HELP[kind]), field("Verbindung", connection), h("label", { className: "own-model" }, "Modell"), h("div", { className: "own-model", style: "display:flex;gap:8px" }, model, button("Liste laden", load, "small"), names),
+      field("Weitere Parameter (JSON)", h("input", { name: "extra", placeholder: '{"temperature": 0.3}', value: preset && Object.keys(preset.extra).length ? JSON.stringify(preset.extra) : "" })),
+      field("Anweisung", h("textarea", { name: "template", required: true, style: "min-height:340px", value: preset?.template || library.templates[kind] })),
+      h("div", { className: "wide" }, h("button", { className: "main" }, "Speichern"), " ", button("Abbrechen", close)));
+    const showModel = () => { for (const node of form.querySelectorAll(".own-model")) node.style.display = connection.value ? (node.tagName === "DIV" ? "flex" : "") : "none"; model.required = Boolean(connection.value); };
+    connection.onchange = showModel; showModel();
+    return form;
+  };
+}
+
+/** The model every writer or judge without a choice of its own uses. */
+function defaultModels() {
+  if (!library.connections.length) return null;
+  const row = (kind, label) => {
+    const now = library.defaults[kind], names = h("datalist", { id: "default-" + kind });
+    const connection = h("select", {}, options([["", "– keins –"], ...library.connections.map((c) => [c.id, c.name])], now?.connection ?? ""));
+    const model = h("input", { value: now?.model || "", placeholder: "Modell" }); model.setAttribute("list", names.id);
+    const load = async () => { names.replaceChildren(...(await api(`connections/${connection.value}/models`)).map((m) => h("option", { value: m }))); model.focus(); };
+    return { kind, value: () => connection.value ? { connection: connection.value, model: model.value } : null, node: field(label, h("div", { style: "display:flex;gap:8px" }, connection, model, names, button("Liste laden", load, "small"))) };
+  };
+  const rows = [row("writers", "Aufbereitung"), row("judges", "Bewertung (muss Bilder lesen können)")];
+  const save = guarded(async () => { await api("defaults", Object.fromEntries(rows.map((r) => [r.kind, r.value()]))); await showLlm(); });
+  return h("section", {}, h("h2", {}, "Standardmodelle"), h("p", { className: "dim" }, "Gelten für alle Aufbereiter und Bewerter, bei denen kein eigenes Modell steht, also auch für die mitgelieferten."),
+    h("form", { className: "own", id: "defaults", onsubmit: save }, rows.map((r) => r.node), h("div", { className: "wide" }, h("button", { className: "main" }, "Speichern"))));
+}
+
+async function showLlm() {
+  library = await api("library");
+  const box = h("div"), open = (preset) => { box.replaceChildren(connectionForm(preset, () => box.replaceChildren())); box.scrollIntoView({ block: "nearest" }); };
+  const remove = (c) => async () => { if (confirm(`„${c.name}“ löschen?`)) { await api(`connections/${c.id}/delete`, {}); await showLlm(); } };
+  main.replaceChildren(...[h("h1", {}, "Sprachmodelle"), step("Verbindungen", [h("p", { className: "dim" }, "Endpunkte mit OpenAI-Schnittstelle, z. B. LiteLLM, Ollama oder ein lokales Modell. Lokale Modelle auf dieser Grafikkarte können nicht gleichzeitig mit dem Bilddienst laufen."),
+    library.connections.map((c) => h("div", { className: "item" }, h("span", { style: "width:min(760px,70%)" }, c.name, h("span", { className: "dim" }, ` · ${c.url}${c.has_key ? "" : " · ohne Schlüssel"}`)), button("Ändern", () => open(c), "small"), button("Löschen", remove(c), "small"))),
+    h("p", {}, button("Verbindung anlegen", () => open())), box]), defaultModels(), h("p", { className: "dim" }, "Anweisungen für die Aufbereitung und Bewerter legst du direkt im Test an.")].filter(Boolean));
+}
+
+// --- picture cache ---------------------------------------------------------------------
+
+const STATES = { unused: ["Unbenutzt", "Gehören zu keinem Test und zu keinem heutigen Preset, z. B. nach geänderten oder gelöschten Tests."],
+  preset: ["Vorrat", "Gehören zu keinem Test, passen aber zu heutigen Modellen und Motiven. Ein neuer Test übernimmt sie ohne neues Malen."], test: ["In Tests", "Bleiben immer erhalten. Zum Löschen zuerst den Test löschen."] };
+const cacheFilter = { text: "", state: "", model: "", older_days: 0 };
+const size = ({ count, bytes }) => `${count} ${count === 1 ? "Bild" : "Bilder"}, ${bytes < 1e9 ? Math.round(bytes / 1e6) + " MB" : (bytes / 1e9).toFixed(1).replace(".", ",") + " GB"}`;
+let cacheCall = 0;
+const megabytes = (bytes) => `${(bytes / 1e6).toFixed(1).replace(".", ",")} MB`;
+
+/** What is known about a picture, as titled groups of lines. */
+function pictureFacts(p) {
+  const request = p.request || {}, sample = request.sample_params || {}, defaults = p.recipe.defaults;
+  const lines = (title, rows) => [h("h2", {}, title), h("dl", {}, rows.filter(([, value]) => value !== undefined && value !== null && value !== "").map(([name, value]) => [h("dt", {}, name), h("dd", {}, value)]))];
+  const judged = (t) => t.duels ? `${t.won} von ${t.duels} Duellen gewonnen${t.tied ? `, ${t.tied} gleich gut` : ""}${t.unusable ? ", unbrauchbar" : ""}` : t.unusable ? "unbrauchbar" : "noch nicht bewertet";
+  return [
+    p.tests.map((t) => lines("Test", [["Name", h("a", { href: "#result/" + t.id, onclick: () => viewer.close() }, t.name)], ["Vergleich", library.foci.find((f) => f.id === t.focus)?.name || "Alles gegen alles"], ["Kandidat", t.contestant],
+      ["Motiv", t.motif], ["Aufgabe", t.task], ["Aufbereitung", t.writer], ...(t.ratings.length ? t.ratings.map((r) => ["Wertung " + r.name, [judged(r), r.marks.join(", "), r.note && `Notiz: ${r.note}`].filter(Boolean).join("\n")]) : [["Wertung", "noch keine"]])])),
+    !p.tests.length && lines("Test", [["Name", p.made_for ? `keiner mehr, gemalt für „${p.made_for}“` : "keiner"], ["Motiv", p.prompt]]),
+    lines("Prompt", [["", h("span", { style: "white-space:pre-wrap" }, request.prompt || "unbekannt")]]),
+    lines("Generierung", [["Modell", p.model], ["Rezept", `${p.recipe.name || "nicht mehr installiert"} (${request.model?.recipe})`], ["LoRAs", (request.lora || []).map((l) => `${l.path.replace(".safetensors", "")} ${l.multiplier}`).join(", ") || "keine"],
+      ["Seed", request.seed], ["Schritte", sample.sample_steps ?? defaults.steps], ["CFG", sample.guidance?.txt_cfg ?? defaults.cfg_scale], ["Sampler", defaults.sampling_method], ["Dauer", p.seconds ? `${p.seconds} s` : null]]),
+    lines("Bild", [["Größe", `${request.width} × ${request.height} Pixel`], ["Datei", `${megabytes(p.bytes)}, PNG`], ["Erstellt", p.created], ["Schlüssel", p.key]])];
+}
+
+const viewer = h("dialog", { id: "viewer" });
+document.body.append(viewer);
+/** One picture large with all its data; arrow keys go through the list, F shows the picture alone. */
+function openViewer(list, position, remove) {
+  const image = h("img", { alt: "" }), stage = h("div", { className: "stage", title: "Klick: Vollbild" }, image), facts = h("div", { className: "facts" }), bar = h("div", { className: "bar" });
+  const full = () => document.fullscreenElement ? document.exitFullscreen() : stage.requestFullscreen();
+  stage.onclick = guarded(full);
+  const go = guarded(async (to) => {
+    if (to < 0 || to >= list.length) return;
+    position = to;
+    const p = list[position];
+    image.src = "/img/" + p.key; facts.replaceChildren("wird geladen …");
+    bar.replaceChildren(...[button("←", () => go(position - 1)), h("span", {}, `${position + 1} von ${list.length}`), button("→", () => go(position + 1)), button("Vollbild (F)", full),
+      p.state !== "test" && button("Löschen", async () => { await remove("Dieses Bild", () => ({ keys: [p.key] }))(); }), button("Schließen (Esc)", () => viewer.close())].filter(Boolean));
+    const details = await api("cache/" + p.key);
+    if (list[position] === p) facts.replaceChildren(...pictureFacts(details).flat(Infinity).filter(Boolean));
+  });
+  viewer.onkeydown = (event) => {
+    const action = { ArrowLeft: () => go(position - 1), ArrowRight: () => go(position + 1), f: guarded(full) }[event.key];
+    if (action && !event.ctrlKey && !event.metaKey && !event.altKey) { event.preventDefault(); action(); }
+  };
+  viewer.onclick = (event) => { if (event.target === viewer) viewer.close(); }; // beside the window
+  viewer.replaceChildren(h("div", { className: "view" }, stage, h("div", { className: "side" }, bar, facts)));
+  if (!viewer.open) viewer.showModal();
+  go(position);
+}
+
+async function showCache() {
+  library ??= await api("library");
+  const first = await api("cache/search", cacheFilter), picked = new Set();
+  const summary = h("div"), gallery = h("div", { className: "gallery" }), more = h("p"), actions = h("div", { className: "start" });
+  const remove = (what, body) => async () => {
+    if (!confirm(`${what} endgültig löschen? Bilder aus Tests bleiben.`)) return;
+    await api("cache/delete", body()); viewer.close(); await showCache();
+  };
+  let shown = [], anchor = null; // pictures on the page in order; where a range starts
+  const showActions = (r) => actions.replaceChildren(...[h("span", {}, `Treffer: ${size(r.found)}`),
+    picked.size > 0 && button(`Auswahl löschen (${picked.size})`, remove(picked.size === 1 ? "1 Bild" : `${picked.size} Bilder`, () => ({ keys: [...picked] })), "main"),
+    picked.size > 0 && button("Auswahl aufheben", () => { shown.forEach((p) => pick(p, false)); showActions(r); }),
+    r.deletable.count > 0 ? button(`Alle löschbaren Treffer löschen (${size(r.deletable)})`, remove(size(r.deletable), () => ({ search: { ...cacheFilter } }))) : h("span", { className: "dim" }, "Nichts davon ist löschbar."),
+    r.deletable.count > 0 && h("span", { className: "dim" }, "Auswählen: Strg + Klick, Bereich: Umschalt + Klick")].filter(Boolean));
+  const pick = (p, on) => {
+    if (p.state === "test") return; // these cannot be deleted
+    picked[on ? "add" : "delete"](p.key); p.card.classList.toggle("picked", on); p.card.querySelector("input").checked = on;
+  };
+  /** Ctrl toggles one picture, Shift takes everything since the last one, a plain click opens it. */
+  const clicked = (event, p, r, isBox) => {
+    const position = shown.indexOf(p);
+    if (event.shiftKey && anchor !== null) shown.slice(Math.min(anchor, position), Math.max(anchor, position) + 1).forEach((q) => pick(q, true));
+    else if (isBox || event.shiftKey || event.ctrlKey || event.metaKey) pick(p, !picked.has(p.key));
+    else return openViewer(shown, position, remove);
+    anchor = position; showActions(r);
+  };
+  const card = (p, r) => {
+    const box = p.state !== "test" && h("input", { type: "checkbox", onclick: (event) => clicked(event, p, r, true) });
+    p.card = h("div", { className: "card" }, h("button", { className: "thumb", title: p.state === "test" ? "Gehört zu einem Test, nicht auswählbar" : "", onclick: (event) => clicked(event, p, r) }, h("img", { src: "/thumb/" + p.key, loading: "lazy", alt: `${p.prompt || "Bild"} vergrößern` })),
+      h("label", {}, box, " ", h("b", {}, p.prompt || "ohne Angaben")), h("div", {}, p.model), h("div", { className: "dim" }, `${p.created || "Datum unbekannt"} · Seed ${p.request?.seed ?? "?"} · ${p.seconds ? `${String(p.seconds).replace(".", ",")} s` : "Zeit unbekannt"} · ${megabytes(p.bytes)}`),
+      h("div", { className: "dim" }, p.tests.length ? "Test: " + p.tests.join(", ") : STATES[p.state][0] + (p.made_for ? `, gemalt für „${p.made_for}“` : "")));
+    p.card.onmousedown = (event) => { if (event.shiftKey) event.preventDefault(); }; // no text selection
+    return p.card;
+  };
+  const add = (r) => {
+    shown.push(...r.pictures); gallery.append(...r.pictures.map((p) => card(p, r)));
+    more.replaceChildren(...(shown.length < r.found.count ? [button(`Weitere anzeigen (${shown.length} von ${r.found.count})`, async () => add(await api("cache/search", { ...cacheFilter, start: shown.length })))] : shown.length ? [] : ["Kein Bild passt."]));
+  };
+  const show = (r) => { picked.clear(); shown = []; anchor = null; gallery.replaceChildren(); add(r); showActions(r); };
+  const update = guarded(async () => { const call = ++cacheCall, r = await api("cache/search", cacheFilter); if (call === cacheCall) show(r); });
+  const change = (key, value) => { cacheFilter[key] = value; return update(); };
+  summary.append(...Object.entries(STATES).map(([state, [name, text]]) => h("p", {}, h("b", {}, name), `: ${size(first.states[state])}. `, h("span", { className: "dim" }, text))));
+  if (first.unused_texts) summary.append(h("p", {}, h("b", {}, "Unbenutzte Bildprompts von Sprachmodellen"), `: ${first.unused_texts}. `, button("Löschen", async () => { if (confirm("Unbenutzte Bildprompts löschen? Texte aus Tests bleiben.")) { await api("cache/delete-texts", {}); await showCache(); } }, "small")));
+  const select = (label, key, entries) => h("label", {}, label + " ", h("select", { id: "cache-" + key, onchange: (e) => change(key, e.target.value) }, options(entries, cacheFilter[key])));
+  main.replaceChildren(h("h1", {}, "Gespeicherte Bilder"), step("Übersicht", summary),
+    h("div", { className: "start", style: "position:static;margin:0 0 14px" },
+      h("input", { type: "search", id: "cache-text", value: cacheFilter.text, placeholder: "Motiv, Modell, Prompt, Test …", style: "flex:1;min-width:240px", oninput: (e) => change("text", e.target.value.trim()) }),
+      select("Zustand", "state", [["", "alle"], ...Object.entries(STATES).map(([id, [name]]) => [id, name])]), select("Modell", "model", [["", "alle"], ...first.models.map((name) => [name, name])]),
+      h("label", {}, "Älter als ", h("input", { type: "number", id: "cache-days", min: 0, max: 36500, value: cacheFilter.older_days, style: "width:80px", oninput: (e) => change("older_days", Number(e.target.value) || 0) }), " Tage")),
+    gallery, more, actions);
+  show(first);
+}
+
+// --- navigation ----------------------------------------------------------------------
+
+async function route() {
+  viewer.close();
+  clearTimeout(timer);
+  const [page, id, voter] = location.hash.slice(1).split("/");
+  try {
+    if (page === "tests") await showTests();
+    else if (page === "vote") { library ??= await api("library"); if (alias === null) await askAlias(); await showQuestion(id, await api(`tests/${id}/question${alias ? "/" + encodeURIComponent(alias) : ""}`)); }
+    else if (page === "judges") await showJudges(id);
+    else if (page === "result") await showResult(id, voter);
+    else if (page === "llm") await showLlm();
+    else if (page === "cache") await showCache();
+    else await showNew();
+  } catch (error) { main.replaceChildren(h("p", { className: "bad" }, error.message)); }
+}
+who.onclick = guarded(async () => { await askAlias(); await route(); });
+addEventListener("hashchange", route);
+route();
+</script>
+</html>

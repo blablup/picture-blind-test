@@ -1,0 +1,27 @@
+# Rootless Podman Quadlet: copy to ~/.config/containers/systemd/, adjust the paths, then
+#   systemctl --user daemon-reload && systemctl --user start picture-blind-test
+# Build the image first: podman build -t picture-blind-test .
+[Unit]
+Description=Blind tests of image models and prompts
+
+[Container]
+Image=localhost/picture-blind-test:latest
+ContainerName=picture-blind-test
+RunInit=true
+# -T: these ports of the container's 127.0.0.1 are the host's: sd-server (8011), Ollama (11434).
+Network=pasta:-T,8011,-T,11434
+Timezone=local
+PublishPort=127.0.0.1:8013:8013
+Volume=%h/picture-blind-test/data:/data
+Volume=%h/models:/models:ro
+ReadOnly=true
+DropCapability=all
+NoNewPrivileges=true
+PodmanArgs=--memory 512m
+
+[Service]
+Restart=on-failure
+SuccessExitStatus=143
+
+[Install]
+WantedBy=default.target
