@@ -19,6 +19,7 @@ from urllib.parse import unquote
 import llm
 import pictures
 import presets
+import remarks
 import testing
 import transfer
 import workers
@@ -67,6 +68,8 @@ POST_ROUTES = [
     (r"/api/claim", testing.claim_votes),
     (r"/api/tests/([^/]+)/vote", testing.vote),
     (r"/api/tests/([^/]+)/undo", testing.undo),
+    (r"/api/tests/([^/]+)/remark", testing.remark),
+    (r"/api/tests/([^/]+)/marks", testing.add_mark),
     (r"/api/tests/([^/]+)/pause", lambda test_id, _: testing.set_state(test_id, "paused")),
     (r"/api/tests/([^/]+)/resume", lambda test_id, _: testing.set_state(test_id, "running")),
     (r"/api/tests/([^/]+)/delete", lambda test_id, _: testing.delete_test(test_id)),
@@ -258,6 +261,12 @@ def check_answers():
     assert fill('{"prompt": "..."} {story} {other}', {"story": "{style}", "style": "x"}) == '{"prompt": "..."} {style} {other}'
 
 
+def check_judges():
+    """Marks and notes are asked for once, whatever the instruction says itself."""
+    assert "{marks}" in llm.judge_template({"template": "{task}"}, ["Own"]) and "note_A" in llm.judge_template({"template": "{task}"}, [])
+    assert llm.judge_template({"template": "{marks} note_A"}, ["Own"]) == "{marks} note_A" and "{marks}" not in llm.judge_template({"template": "{task}"}, [])
+
+
 def check_choices():
     """Style and perspective of a motif replace the usual ones; a writer that would drop a perspective is noticed."""
     test = {"default_look": {"text": "Anime.", "hints": "h1"}, "default_view": {"text": "From outside. Everybody is there.", "hints": ""}}
@@ -277,8 +286,22 @@ def check_search():
     assert keys(older_days=30) == ["a"] and keys(text="moss sea") == [] and keys(text="moss boat", state="unused") == ["a"] and keys(model="Krea") == []
 
 
+def check_remarks():
+    """Later remarks replace earlier ones field by field, empty ones remove them, an import only fills gaps."""
+    people = remarks.merge({}, "", "x", {"a": {"marks": ["Blur"], "note": "n"}, "b": {"note": ""}})
+    assert people[""]["pictures"] == {"a": {"marks": ["Blur"], "note": "n"}}
+    remarks.merge(people, "", "x", {"a": {"marks": [], "note": "other"}, "b": {"marks": ["Dark"]}}, fill=True)
+    assert people[""]["pictures"] == {"a": {"marks": ["Blur"], "note": "n"}, "b": {"marks": ["Dark"], "note": ""}}
+    remarks.merge(people, "", "x", {"a": {"marks": []}, "b": {"marks": []}})
+    assert people[""]["pictures"] == {"a": {"marks": [], "note": "n"}}
+    assert remarks.in_votes([{"marks": {"a": ["Person fehlt", "Own"]}}, {"notes": {"a": "x"}}]) == {"a": {"marks": ["Missing person", "Own"], "note": "x"}}
+    assert remarks.marks_of({"default_marks": [], "marks": ["Own"]}) == ["Own"] and remarks.marks_of({})[0] == "Extra person"
+    assert remarks.is_human("") and remarks.is_human(testing.human_id("Ann")) and not remarks.is_human("scene")
+
+
 def main():
     prepare()
+    testing.adopt_old_remarks()
     testing.load_times()
     workers.start()
     ThreadingHTTPServer((BIND, PORT), Handler).serve_forever()
@@ -286,6 +309,6 @@ def main():
 
 if __name__ == "__main__":
     if "--check" in sys.argv:
-        check_ranking(), check_pool(), check_keys(), check_against(), check_answers(), check_choices(), check_search(), print("ok")
+        check_ranking(), check_pool(), check_keys(), check_against(), check_answers(), check_choices(), check_judges(), check_search(), check_remarks(), print("ok")
     else:
         main()

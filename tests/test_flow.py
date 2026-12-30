@@ -4,6 +4,7 @@ Run with: python3 -m unittest discover tests   (needs Pillow, no GPU, no model)
 """
 import base64
 import io
+import itertools
 import json
 import os
 import pathlib
@@ -27,7 +28,7 @@ RECIPE = {"id": "demo", "name": "Demo", "models": {"diffusion_model": "diffusion
 
 class Fake(BaseHTTPRequestHandler):
     """Both servers in one: pictures are plain colours, the model writes a fixed prompt and prefers the first picture."""
-    jobs, questions = {}, []
+    jobs, questions, events = {}, [], []
 
     def log_message(self, *args):
         pass
@@ -43,14 +44,26 @@ class Fake(BaseHTTPRequestHandler):
         request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if self.path.endswith("img_gen"):
             self.jobs[str(len(self.jobs))] = request
+            self.events.append(("picture", request["model"]["recipe"]))
             return self.answer({"id": str(len(self.jobs) - 1)})
+        if self.path.endswith(("generate", "unload?wait=1")):
+            self.events.append(("unload", request["model"]))
+            return self.answer({})
         content = request["messages"][0]["content"]
+        if request["max_tokens"] == 1:
+            self.events.append(("load", request["model"]))
+            return self.answer({"choices": []})
         self.questions.append(content)
+        self.events.append(("text" if isinstance(content, str) else "judge", request["model"]))
         refused = isinstance(content, str) and "REFUSE" in content
-        text = "I would rather not." if refused else json.dumps({"prompt": "a quiet scene"} if isinstance(content, str) else {"winner": "A", "reason": "ok"})
+        text = "I would rather not." if refused else json.dumps({"prompt": f"a quiet scene by {request['model']}"} if isinstance(content, str) else {"winner": "A", "reason": "ok", "faults_A": ["Wrong style"], "faults_B": ["Wrong style", "Extra person", "made up"], "note_A": "first", "note_B": "second"})
         self.answer({"choices": [{"message": {"content": text}}]})
 
     def do_GET(self):
+        if self.path == "/models":  # like llama-server in router mode
+            return self.answer({"data": [{"id": name, "status": {"value": "loaded"}} for name in ("one", "two", "demo")]})
+        if self.path == "/api/tags":  # like Ollama
+            return self.answer({"models": [{"name": "far:latest", "remote_host": "https://example.com"}]})
         buffer = io.BytesIO()
         Image.new("RGB", (32, 24), (len(self.jobs) % 255, 0, 0)).save(buffer, "PNG")
         self.answer({"status": "completed", "started": 0, "completed": 1000, "result": {"images": [{"b64_json": base64.b64encode(buffer.getvalue()).decode()}]}})
@@ -114,6 +127,8 @@ class Flow(unittest.TestCase):
         wait(test_id, lambda state: not state["open"] and not state["voters"][-1]["left"])
         self.assertTrue(any("A wide shot from far away" in question for question in Fake.questions if isinstance(question, str)))
         self.assertTrue(any(job["prompt"].startswith("Comic book panel") for job in Fake.jobs.values()))
+        for motif in api(f"tests/{test_id}/result/scene")["motifs"]:  # marks named in both orders, a note for each picture
+            self.assertEqual([(card["marks"], card["note"] in ("first", "second")) for card in motif["places"]], [(["Wrong style"], True)] * 2)
         self.vote(test_id, "Ann")
         self.vote(test_id, "Bob")
         self.assertEqual([voter["name"] for voter in api(f"tests/{test_id}")["voters"]], ["Ann", "Bob", "Faithful to the scene"])
@@ -123,6 +138,51 @@ class Flow(unittest.TestCase):
         self.assertEqual((copy["missing"], copy["warnings"]), (0, []))
         for view in ("@humans", "@judges", "@all:2,scene=0.5"):
             self.assertEqual(api(f"tests/{copy['id']}/result/{view}")["rows"], api(f"tests/{test_id}/result/{view}")["rows"])
+
+    def test_remarks_stay_with_the_picture(self):
+        """Marks and notes survive undo and voting anew, show up in other tests and in the export; own marks replace the built-in ones."""
+        form = {"focus": "models", "models": self.models, "prompts": [{"name": "Cup", "shape": "wide", "text": "a cup"}], "count": 1}
+        first, second = (api("tests", {**form, **extra})["id"] for extra in ({"marks": ["Blurry"], "default_marks": False}, {}))
+        for test_id in (first, second):
+            wait(test_id, lambda state: not state["open"])
+        question = api(f"tests/{first}/question/Eve")
+        key, other = question["pair"]
+        self.assertEqual(question["known_marks"], ["Blurry"])
+        self.assertEqual(api(f"tests/{first}/marks", {"mark": "Too dark"}), {"mark": "Too dark"})
+        api(f"tests/{first}/remark", {"alias": "Eve", "marks": {key: ["Too dark"]}, "notes": {key: "crooked"}})
+        self.assertEqual(api(f"tests/{first}/remark", {"alias": "Eve", "notes": {"nothing": "x"}})[0], 400)
+        api(f"tests/{first}/vote", {"alias": "Eve", "pair": [key, other], "answer": "tie", "note": "about both"})
+        shown = lambda test_id: [api(f"tests/{test_id}/question/Eve")[field][key] for field in ("marks", "notes")]
+        for path in ("undo", "reset"):
+            api(f"tests/{first}/{path}", {"alias": "Eve"})
+            self.assertEqual(shown(first), [["Too dark"], "crooked"])
+        self.assertEqual(shown(second), [["Too dark"], "crooked"])
+        self.assertIn("Extra person", api(f"tests/{second}/question/Eve")["known_marks"])
+        self.assertEqual(api(f"tests/{first}/question/Ann")["notes"][key], "")
+        api(f"tests/{first}/vote", {"alias": "Eve", "pair": [key, other], "answer": "tie"})
+        archive = api(f"tests/{first}/export/results/pictures")
+        api(f"tests/{first}/remark", {"alias": "Eve", "marks": {key: []}, "notes": {key: ""}})
+        copy = api("import", archive, "application/zip")["id"]
+        self.assertEqual(api(f"tests/{copy}/result")["faults"][0]["marks"], {"Too dark": 1})
+        self.assertEqual(api(f"tests/{copy}/configuration")["marks"], ["Blurry", "Too dark"])
+
+    def test_models_are_loaded_once(self):
+        """All texts, one language model after the other, then all pictures, then the judges; each is unloaded before the next."""
+        stories = [{"name": name, "shape": "wide", "story": f"{name} walks along the shore."} for name in ("Ada", "Bea", "Cleo")]
+        form = {"focus": "llms", "models": self.models, "prompts": stories, "writers": ["detailed"], "count": 1, "judges": ["overall", "scene"]}
+        runs = {}
+        for order in ("parallel", "auto"):
+            Fake.events.clear()
+            names = ("one", "two") if order == "auto" else ("one", "far")
+            test_id = api("tests", {**form, "order": order, "prompts": [{**story, "story": story["story"] + order} for story in stories], "llms": [{"connection": self.connection, "model": name} for name in names]})["id"]
+            wait(test_id, lambda state: not state["open"] and not any(voter["left"] for voter in state["voters"] if not voter["human"]))
+            time.sleep(0.5)  # the last model is unloaded after the last vote
+            runs[order] = [kind for kind, _ in itertools.groupby(Fake.events)]
+        if runs["auto"][0][0] == "unload":  # the model an earlier test loaded
+            runs["auto"].pop(0)
+        self.assertEqual(runs["auto"], [("load", "one"), ("text", "one"), ("unload", "one"), ("load", "two"), ("text", "two"), ("unload", "two"), ("picture", "demo"), ("load", "demo"), ("judge", "demo"), ("unload", "demo")])
+        self.assertFalse({("unload", "one"), ("unload", "far")} & set(runs["parallel"]))
+        self.assertEqual(api("tests", {**form, "order": "x"})[0], 400)
 
     def test_refusal_is_not_painted(self):
         story = {"name": "No", "shape": "wide", "story": "REFUSE this"}

@@ -1,4 +1,5 @@
-# Rootless Podman Quadlet: copy to ~/.config/containers/systemd/, adjust the paths, then
+# Rootless Podman Quadlet: copy to ~/.config/containers/systemd/, set your paths in
+# ~/.config/blind-test/config.env (see contrib/config.env), then
 #   systemctl --user daemon-reload && systemctl --user start picture-blind-test
 # Build the image first: podman build -t picture-blind-test .
 [Unit]
@@ -12,14 +13,18 @@ RunInit=true
 Network=pasta:-T,8011,-T,11434
 Timezone=local
 PublishPort=127.0.0.1:8013:8013
-Volume=%h/picture-blind-test/data:/data
-Volume=%h/models:/models:ro
+Volume=${BLINDTEST_DATA}:/data
+Volume=${BLINDTEST_MODELS}:/models:ro
+Volume=${BLINDTEST_LIBRARY}:/app/library.json:ro
 ReadOnly=true
 DropCapability=all
 NoNewPrivileges=true
 PodmanArgs=--memory 512m
 
 [Service]
+# Defaults, replaced by the file.
+Environment=BLINDTEST_DATA=%h/picture-blind-test/data BLINDTEST_MODELS=%h/models BLINDTEST_LIBRARY=%h/picture-blind-test/app/library.json
+EnvironmentFile=-%E/blind-test/config.env
 Restart=on-failure
 SuccessExitStatus=143
 

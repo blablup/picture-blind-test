@@ -4,7 +4,7 @@ import json
 import os
 import re
 
-from store import APP, DATA, LOCK, MODELS, InputError, read_json, write_json
+from store import DATA, LIBRARY, LOCK, MODELS, InputError, read_json, write_json
 
 KINDS = ("models", "prompts", "looks", "views", "connections", "writers", "judges")
 SHAPES = {"square": (1024, 1024), "wide": (1216, 832), "tall": (832, 1216)}
@@ -32,7 +32,7 @@ def load_own():
 
 def load_library():
     """Built-in presets plus the user's own ones, which are marked with custom=true."""
-    library = {kind: [] for kind in KINDS} | read_json(f"{APP}/library.json")
+    library = {kind: [] for kind in KINDS} | read_json(LIBRARY)
     own = load_own()
     for kind in KINDS:
         library[kind] = library[kind] + [{**preset, "custom": True} for preset in own[kind]]
@@ -44,7 +44,7 @@ def public_library():
     """The library for the page: keys never leave the server."""
     library = load_library()
     library["connections"] = [{**c, "custom": True, "key": "", "has_key": bool(c["key"])} for c in library["connections"]]
-    bases = {model["base"] for model in read_json(f"{APP}/library.json")["models"]}
+    bases = {model["base"] for model in read_json(LIBRARY)["models"]}
     library["bases"] = {name: base_info(recipe) for name in sorted(bases) if (recipe := load_recipe(name))}
     library["loras"] = list_loras()
     return library

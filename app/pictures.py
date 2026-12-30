@@ -6,6 +6,7 @@ import os
 import time
 
 import llm
+import remarks
 from presets import load_library, load_recipe, number, text_field
 from store import DATA, LOCK, InputError, cache_path, read_json
 from testing import TEXTS, image_key, load_tests, load_votes, test_images, voters_of
@@ -106,7 +107,7 @@ def rating(name, votes, key):
 
 def usage(test, image):
     """What a picture is in one test, and how it was judged there."""
-    ratings = [rating(name, load_votes(test, voter), image["key"]) for voter, name in voters_of(test)]
+    ratings = [{**rating(name, load_votes(test, voter), image["key"]), **({"marks": [], "note": ""} if remarks.is_human(voter) else {})} for voter, name in voters_of(test)]  # people: see details()
     writer = image["writer"]
     return {"id": test["id"], "name": test["name"], "focus": test["focus"], "contestant": image["name"], "motif": image["prompt"]["name"],
             "task": image["prompt"].get("story") or image["prompt"]["de"], "writer": writer and f"{writer['name']} ({writer['model']})",
@@ -121,7 +122,7 @@ def details(key):
             raise InputError("Dieses Bild gibt es nicht mehr.")
         tests = [usage(test, image) for test in load_tests() for image in test_images(test) if image["key"] == key]
     recipe = load_recipe(info.get("request", {}).get("model", {}).get("recipe")) or {}
-    return {"key": key, **info, "tests": tests, "recipe": {"name": recipe.get("name"), "defaults": recipe.get("defaults", {})}}
+    return {"key": key, **info, "tests": tests, "remarks": remarks.about(key), "recipe": {"name": recipe.get("name"), "defaults": recipe.get("defaults", {})}}
 
 
 def delete(data):

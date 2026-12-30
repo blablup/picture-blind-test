@@ -11,6 +11,7 @@ import statistics
 import time
 
 import llm
+import remarks
 from presets import SHAPES, default_of, load_library, load_recipe, number, resolve, resolve_llms, text_field
 from store import DATA, LOCK, InputError, fingerprint, is_cached, read_json, text_path, write_file, write_json
 
@@ -21,6 +22,8 @@ PRESET_KINDS = ("models", "prompts", "looks", "views", "writers", "judges")
 DIMENSIONS = {"models": "Bildmodell", "looks": "Stil", "views": "Perspektive", "prompts": "Prompt-Fassung", "writers": "Anweisung", "llms": "Sprachmodell"}  # what contestants can differ in
 USER = ""  # voter id of somebody who gave no alias; others have human_id(alias), judges the id of their preset
 ALIAS = 40  # longest alias
+NO_ALIAS = "Ohne Alias"
+ORDERS = ("auto", "steps", "parallel")  # who may use the graphics card at the same time, see workers.py
 
 
 # --- pictures of a test ------------------------------------------------------
@@ -301,6 +304,8 @@ def draft_test(data, old=None):
     for kind in PRESET_KINDS if copies else ():
         known = {preset["id"] for preset in library[kind]}
         library[kind] = library[kind] + [preset for preset in copies[kind] if preset["id"] not in known]
+    if data.get("order", "auto") not in ORDERS:
+        raise InputError(f"order: {', '.join(ORDERS)} erwartet.")
     count = int(number(data.get("count", 1), 1, MAX_SEEDS, "Bilder je Motiv"))
     focus = next((f for f in library["foci"] if f["id"] == data.get("focus")), None)
     if data.get("focus") and not focus:
@@ -315,7 +320,8 @@ def draft_test(data, old=None):
             "looks": resolve("looks", data.get("looks"), library, "Stil", required=False), "views": resolve("views", data.get("views"), library, "Perspektive", required=False),
             "writers": resolve("writers", data.get("writers") if has_story else [], library, "Aufbereiter", required=False), "llms": llms if has_story else [],
             "judges": resolve("judges", data.get("judges"), library, "Bewerter", required=False),
-            "default_look": default_of(library, "look"), "default_view": default_of(library, "view"), "text_per_seed": bool(data.get("text_per_seed")), "errors": {}, "judge_errors": {}, **({"salt": old["salt"]} if old and "salt" in old else {})}
+            "default_look": default_of(library, "look"), "default_view": default_of(library, "view"), "text_per_seed": bool(data.get("text_per_seed")), "order": data.get("order", "auto"),
+            "marks": remarks.parse_marks(data.get("marks") or []), "default_marks": library["marks"] if data.get("default_marks", True) else [], "errors": {}, "judge_errors": {}, **({"salt": old["salt"]} if old and "salt" in old else {})}
     check_focus(test, library["foci"], 1 if data.get("against") else 2)
     if has_story and not test["writers"] and any("story" in p and "variants" not in p for p in prompts):
         raise InputError("Für Geschichten bitte mindestens einen Aufbereiter wählen.")
@@ -375,7 +381,7 @@ def configuration(test):
     """The choices a test was made of, to edit it. extras: copies of presets the library no longer has."""
     library = load_library()
     extras = {kind: [p for p in test[kind] if p["id"] not in {q["id"] for q in library[kind]}] for kind in PRESET_KINDS}
-    return {**{kind: [preset["id"] for preset in test[kind]] for kind in PRESET_KINDS}, "name": test["name"], "focus": test["focus"], "llms": [plain_choice(choice) for choice in test["llms"]], "count": len(test["seeds"]), "text_per_seed": bool(test.get("text_per_seed")), "against": against_choice(test), "own_contestants": sorted({image["name"] for image in own_pictures(test)}), "extras": extras}
+    return {**{kind: [preset["id"] for preset in test[kind]] for kind in PRESET_KINDS}, "name": test["name"], "focus": test["focus"], "llms": [plain_choice(choice) for choice in test["llms"]], "count": len(test["seeds"]), "text_per_seed": bool(test.get("text_per_seed")), "order": test.get("order", "auto"), "marks": test.get("marks", []), "default_marks": bool(test.get("default_marks", True)), "against": against_choice(test), "own_contestants": sorted({image["name"] for image in own_pictures(test)}), "extras": extras}
 
 
 def update_test_from(test_id, data):
@@ -473,6 +479,7 @@ def claim_votes(data):
                 os.rename(votes_path(test["id"]), votes_path(test["id"], voter))
                 register(test, alias)
                 claimed += 1
+        remarks.save_remarks(voter, alias, remarks.remarks_of(USER), fill=True)
     return {"claimed": claimed}
 
 
@@ -607,7 +614,7 @@ def human_id(alias):
 
 def humans_of(test):
     """Everybody who ever voted in a test: (id, alias)."""
-    return [(USER, "Ohne Alias"), *((human["id"], human["name"]) for human in test.get("humans", []))]
+    return [(USER, NO_ALIAS), *((human["id"], human["name"]) for human in test.get("humans", []))]
 
 
 def judges_of(test):
@@ -616,7 +623,7 @@ def judges_of(test):
 
 def voters_of(test):
     """People with votes (at least one entry, so that programs always find one) and all judges."""
-    return ([human for human in humans_of(test) if os.path.exists(votes_path(test["id"], human[0]))] or [(USER, "Ohne Alias")]) + judges_of(test)
+    return ([human for human in humans_of(test) if os.path.exists(votes_path(test["id"], human[0]))] or [(USER, NO_ALIAS)]) + judges_of(test)
 
 
 def votes_path(test_id, voter=USER):
@@ -627,24 +634,29 @@ Votes = collections.namedtuple("Votes", "lines winners unusable marks notes")
 NO_VOTES = Votes({}, {}, frozenset(), {}, {})
 
 
+def vote_lines(test_id, voter):
+    """Every stored vote of one voter, oldest first."""
+    if not os.path.exists(votes_path(test_id, voter)):
+        return []
+    with open(votes_path(test_id, voter), encoding="utf-8") as file:
+        return [json.loads(line) for line in file]
+
+
 def load_votes(test, voter=USER):
     """Votes of one voter on pictures that still belong to the test: lines (pair -> stored entry, the last one counts), winners (pair -> key; in a tie
-    simply the one shown first, so that the knock-out can go on), unusable pictures, marks (key -> faults), notes (key -> text about this picture)."""
-    path, votes = votes_path(test["id"], voter), Votes({}, {}, set(), {}, {})
-    keys = {image["key"] for image in test_images(test)}
-    if os.path.exists(path):
-        with open(path, encoding="utf-8") as file:
-            for entry in map(json.loads, file):
-                pair = frozenset(entry["pair"])
-                if not pair <= keys:
-                    continue
-                votes.lines[pair] = entry
-                votes.marks.update(entry.get("marks", {}))
-                votes.notes.update(entry.get("notes", {}))
-                if entry["answer"] == "unusable":
-                    votes.unusable.update(pair)
-                else:
-                    votes.winners[pair] = entry["pair"][0] if entry["answer"] == "tie" else entry["answer"]
+    simply the one shown first, so that the knock-out can go on), unusable pictures, marks (key -> faults), notes (key -> text about this picture). Marks and notes of people do not depend on their votes, see remarks.py."""
+    votes, keys = Votes({}, {}, set(), {}, {}), {image["key"] for image in test_images(test)}
+    entries = [entry for entry in vote_lines(test["id"], voter) if keys.issuperset(entry["pair"])]
+    for entry in entries:
+        pair = frozenset(entry["pair"])
+        votes.lines[pair] = entry
+        if entry["answer"] == "unusable":
+            votes.unusable.update(pair)
+        else:
+            votes.winners[pair] = entry["pair"][0] if entry["answer"] == "tie" else entry["answer"]
+    said = remarks.remarks_of(voter) if remarks.is_human(voter) else remarks.in_votes(entries)
+    for key in keys & said.keys():
+        votes.marks[key], votes.notes[key] = said[key].get("marks", []), said[key].get("note", "")
     return votes
 
 
@@ -673,7 +685,7 @@ def question(test_id, alias=""):
         return {"pair": None, "left": 0, "waiting": waiting, "voted": len(load_votes(test, voter).lines)}
     heat, place, pair, left = duel
     prompt, votes = heat["prompt"], load_votes(test, voter)
-    return {"pair": pair, "known_marks": load_library()["marks"], "marks": {key: votes.marks.get(key, []) for key in pair},
+    return {"pair": pair, "known_marks": remarks.marks_of(test), "marks": {key: votes.marks.get(key, []) for key in pair},
             "notes": {key: votes.notes.get(key, "") for key in pair}, "place": place, "left": left, "waiting": waiting, "name": prompt["name"], "repetition": repetition(test, heat), "focus": test["focus"],
             "text": "\n\n".join(filter(None, (prompt.get("story"), prompt.get("de")))) or llm.fill(prompt["text"], {"style": ""}).strip()}
 
@@ -691,17 +703,6 @@ def store_vote(test, voter, entry):
                 file.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
-def parse_marks(marks, pair):
-    """Faults the user ticked: key -> labels, only for the two pictures shown."""
-    known = load_library()["marks"]
-    return {key: [label for label in known if label in marks[key]] for key in pair if isinstance(marks, dict) and isinstance(marks.get(key), list)}
-
-
-def parse_notes(notes, pair):
-    """What the user wrote about each of the two pictures; an empty text removes an earlier one."""
-    return {key: text_field(notes, key, 1000, required=False) for key in pair if isinstance(notes, dict) and key in notes}
-
-
 def register(test, alias):
     """Remember who voted."""
     voter = human_id(alias)
@@ -711,13 +712,48 @@ def register(test, alias):
 
 def vote(test_id, data):
     pair = data.get("pair")
-    entry = {"pair": pair, "answer": data.get("answer"), "note": text_field(data, "note", 1000, required=False),
-             "marks": parse_marks(data.get("marks"), pair) if isinstance(pair, list) else {},
-             "notes": parse_notes(data.get("notes"), pair) if isinstance(pair, list) else {}}
+    entry = {"pair": pair, "answer": data.get("answer"), "note": text_field(data, "note", 1000, required=False)}
     alias, test = data.get("alias") or "", load_test(test_id)
+    said = parse_remarks_on(test, data)
     store_vote(test, human_id(alias), entry)
     register(test, alias)
+    remarks.save_remarks(human_id(alias), alias.strip() or NO_ALIAS, said)
     return question(test_id, alias)
+
+
+def parse_remarks_on(test, data):
+    """Marks and notes of a request, only about pictures of the test."""
+    said = remarks.parse_remarks(data)
+    if not {image["key"] for image in test_images(test)}.issuperset(said):
+        raise InputError("Dieses Bild gehört nicht zum Test.")
+    return said
+
+
+def remark(test_id, data):
+    """Keep what a person says about pictures at once, without a decision."""
+    alias, test = data.get("alias") or "", load_test(test_id)
+    said = parse_remarks_on(test, data)
+    register(test, alias)
+    remarks.save_remarks(human_id(alias), alias.strip() or NO_ALIAS, said)
+    return {}
+
+
+def add_mark(test_id, data):
+    """One more mark to choose from in this test."""
+    label = text_field(data, "mark", remarks.MARK_LENGTH)
+    update_test(load_test(test_id)["id"], lambda stored: stored.update(marks=remarks.parse_marks([*stored.get("marks", []), label])))
+    return {"mark": label}
+
+
+def adopt_old_remarks():
+    """Once, when remarks.json does not exist yet: marks and notes used to be part of the votes."""
+    if remarks.exists():
+        return
+    people = {}
+    for test in load_tests():
+        for voter, name in humans_of(test):
+            remarks.merge(people, voter, name, remarks.in_votes(vote_lines(test["id"], voter)), fill=True)
+    write_json(remarks.PATH, people)
 
 
 def undo(test_id, data):

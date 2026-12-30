@@ -1,4 +1,5 @@
 # podman-compose up -d   or   docker compose up -d
+# With own paths: podman-compose --env-file ~/.config/blind-test/config.env up -d (see contrib/config.env)
 # Host networking lets the app reach sd-server and language models on the host's 127.0.0.1;
 # the page itself listens on 127.0.0.1:8013 only.
 services:
@@ -12,9 +13,10 @@ services:
       BLINDTEST_BIND: 127.0.0.1
       BLINDTEST_SERVER: ${BLINDTEST_SERVER:-http://127.0.0.1:8011}
     volumes:
-      - ./data:/data
+      - ${BLINDTEST_DATA:-./data}:/data
+      - ${BLINDTEST_LIBRARY:-./app/library.json}:/app/library.json:ro
       # The model folder of sd-server; the app only reads recipes/ and the names in loras/.
-      - ${MODEL_DIR:-./models}:/models:ro
+      - ${BLINDTEST_MODELS:-./models}:/models:ro
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

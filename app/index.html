@@ -57,7 +57,7 @@ let library = null;
 let timer = null;
 // Selection survives switching between the pages.
 const KINDS = ["models", "prompts", "looks", "views", "writers", "judges"];
-const emptyChoice = () => ({ ...Object.fromEntries(KINDS.map((kind) => [kind, new Set()])), llms: [], focus: null, count: 2, fresh: false, text_per_seed: false, name: "", edit: null, base: null, against: null, extras: null });
+const emptyChoice = () => ({ ...Object.fromEntries(KINDS.map((kind) => [kind, new Set()])), llms: [], focus: null, count: 2, fresh: false, text_per_seed: false, order: "auto", marks: [], default_marks: true, name: "", edit: null, base: null, against: null, extras: null });
 const choice = emptyChoice(); // focus: null = not chosen yet, "" = none
 
 /** Create an element; strings become text, never HTML. */
@@ -379,10 +379,25 @@ function choiceSteps() {
   const hint = { story: "Hier zählen nur Geschichten, denn der Unterschied entsteht bei der Aufbereitung.", variants: "Jedes Motiv enthält die Fassungen, die gegeneinander antreten. Gleiche Namen über mehrere Motive werden zusammen ausgewertet.", style: "Geschichten und Prompts mit dem Platzhalter {style}. Bei „Stil offen“ ist alles außer dem Stil gleich, ganz ohne Sprachmodell." }[focus?.needs];
   const motifs = [h("p", { className: "dim" }, hint || "Je mehr Motive, desto sicherer das Ergebnis."), motifGroups(open), h("p", {}, button("Eigenes Motiv anlegen", () => open(), "small")), box];
   const fixed = FIXED[choice.focus].map((kind) => picker(kind, false));
-  const judges = picker("judges", false);
-  if (!focus) return [step("2. Motive", motifs), step("3. Kandidaten", fixed), step("4. Wer bewertet mit?", judges)];
-  if (focus.id === "prompts") return [step("2. Motive mit ihren Fassungen (wird verglichen)", motifs, "tested"), step("3. Bleibt gleich", fixed), step("4. Wer bewertet mit?", judges)];
-  return [step(`2. ${focus.name} (wird verglichen)`, picker(focus.id, true), "tested"), step("3. Motive", motifs), step("4. Bleibt gleich", fixed), step("5. Wer bewertet mit?", judges)];
+  const last = (number) => [step(`${number}. Wer bewertet mit?`, picker("judges", false)), step(`${number + 1}. Markierungen für die Bilder`, markPicker())];
+  if (!focus) return [step("2. Motive", motifs), step("3. Kandidaten", fixed), ...last(4)];
+  if (focus.id === "prompts") return [step("2. Motive mit ihren Fassungen (wird verglichen)", motifs, "tested"), step("3. Bleibt gleich", fixed), ...last(4)];
+  return [step(`2. ${focus.name} (wird verglichen)`, picker(focus.id, true), "tested"), step("3. Motive", motifs), step("4. Bleibt gleich", fixed), ...last(5)];
+}
+
+/** Which marks can be put on a picture in this test: the built-in ones, if wanted, and own ones. */
+function markPicker() {
+  const own = h("div", { className: "chips", id: "own-marks", style: "justify-content:flex-start" });
+  const draw = () => own.replaceChildren(...choice.marks.map((label) => h("button", { className: "chip", title: "Entfernen", onclick: () => { choice.marks = choice.marks.filter((mark) => mark !== label); draw(); } }, `${label} ✕`)));
+  const input = h("input", { id: "new-mark", maxLength: 60, placeholder: "Eigene Markierung, z. B. Blurry face", style: "width:min(340px,100%)", onchange: () => { // Enter or leaving the field
+    const label = input.value.trim();
+    if (label && !choice.marks.includes(label)) choice.marks = [...choice.marks, label];
+    input.value = ""; draw();
+  } });
+  draw();
+  return [h("p", { className: "dim" }, "Zum Anklicken unter jedem Bild; Bewerter-Modelle bekommen dieselbe Liste. Eigene gelten nur für diesen Test und stehen in seinem Export."),
+    h("p", {}, h("label", {}, h("input", { type: "checkbox", id: "default-marks", checked: choice.default_marks, onchange: (e) => { choice.default_marks = e.target.checked; } }), " Standard-Markierungen anzeigen"), h("span", { className: "dim" }, ` (${library.marks.join(", ")})`)),
+    h("p", {}, input, " ", button("Hinzufügen", () => input.focus(), "small")), own];
 }
 
 function startBar() {
@@ -393,6 +408,8 @@ function startBar() {
     h("label", { title: "Jeder Kandidat malt jedes Motiv so oft, immer mit demselben Prompt und denselben Einstellungen, nur der Seed ist anders. Jede Wiederholung ist eine eigene Runde." }, "Wiederholungen (nur der Seed ändert sich) ", count),
     check("fresh", "Vorhandene neu generieren", "Nimmt neue Seeds, denn derselbe Seed ergibt dasselbe Bild. Die alten Bilder bleiben erhalten."),
     (choice.text_per_seed || ["writers", "llms"].includes(choice.focus)) && check("text_per_seed", "Je Wiederholung neuen Text schreiben lassen", "Prüft, wie zuverlässig die Aufbereitung ist: Jede Wiederholung bekommt einen eigenen Bildprompt statt nur eines anderen Seeds."),
+    library.connections.length > 0 && h("label", { title: "Sprachmodelle auf diesem Rechner teilen sich die Grafikkarte mit den Bildmodellen. Nacheinander heißt: erst alle Texte, ein Sprachmodell nach dem anderen, dann alle Bilder, dann die Bewerter-Modelle. So wird jedes Modell möglichst nur einmal geladen. Automatisch erkennt Modelle auf diesem Rechner, aber nicht hinter einem Gateway wie LiteLLM; dafür gibt es „immer“." },
+      "Sprachmodelle und Bilder nacheinander ", h("select", { id: "order", onchange: (e) => { choice.order = e.target.value; } }, options([["auto", "automatisch"], ["steps", "immer"], ["parallel", "nie"]], choice.order))),
     h("input", { placeholder: "Name des Tests (optional)", maxLength: 80, value: choice.name, oninput: (e) => { choice.name = e.target.value; } }),
     h("button", { id: "start", className: "main", onclick: finish(choice.edit ? `tests/${choice.edit}/update` : "tests") }, choice.edit ? "Speichern und fortsetzen" : "Test starten"),
     choice.edit && h("button", { id: "copy", onclick: finish("tests") }, "Als neuen Test starten"), h("span", { id: "plan" }));
@@ -442,7 +459,7 @@ async function progressOf(id) {
 }
 /** Start voting from zero; votes of everybody else stay. */
 const voteAgain = (id) => button("Neu bewerten", async () => {
-  if (!confirm(`Bewertungen von ${alias || "„Ohne Alias“"} in diesem Test löschen und bei 0 anfangen? Die Bilder und die Bewertungen der anderen bleiben.`)) return;
+  if (!confirm(`Bewertungen von ${alias || "„Ohne Alias“"} in diesem Test löschen und bei 0 anfangen? Die Bilder, ihre Markierungen und Notizen und die Bewertungen der anderen bleiben.`)) return;
   await api(`tests/${id}/reset`, { alias: alias || "" });
   if (location.hash === "#vote/" + id) await route(); else location.hash = "#vote/" + id;
 });
@@ -556,15 +573,25 @@ async function guardedRefresh() {
 // --- voting ----------------------------------------------------------------------
 
 let busy = false;
+let saving = Promise.resolve(); // remarks are sent one after the other, a vote waits for them
 async function showQuestion(id, q) {
+  const me = alias || "", typing = {};
   const send = (path, body) => guarded(async () => {
     if (busy) return; // a double click must not vote on the next pair
     busy = true;
-    try { await showQuestion(id, await api(`tests/${id}/${path}`, { ...body, alias: alias || "" })); } finally { busy = false; }
+    try { await saving; await showQuestion(id, await api(`tests/${id}/${path}`, { ...body, alias: me })); } finally { busy = false; }
   });
   const picked = Object.fromEntries((q.pair || []).map((key) => [key, new Set(q.marks[key])]));
-  const notes = Object.fromEntries((q.pair || []).map((key) => [key, h("input", { className: "note", maxLength: 1000, value: q.notes[key], placeholder: "Notiz zu diesem Bild (optional)" })]));
-  const bothNote = h("input", { maxLength: 1000, placeholder: "Notiz zu beiden (optional)", style: "width:min(380px,90%)", title: "Wird nur bei „Gleich gut“ und „Beide unbrauchbar“ gespeichert." });
+  /** Marks and notes belong to the picture: they are stored at once and stay, whatever happens to the vote. */
+  const remember = (key) => {
+    clearTimeout(typing[key]);
+    const said = { alias: me, marks: { [key]: [...picked[key]] }, notes: { [key]: notes[key].value } };
+    saving = saving.then(() => api(`tests/${id}/remark`, said)).catch((error) => alert(`Notiz nicht gespeichert: ${error.message}`));
+    return saving;
+  };
+  const notes = Object.fromEntries((q.pair || []).map((key) => [key, h("input", { className: "note", maxLength: 1000, value: q.notes[key], placeholder: "Notiz zu diesem Bild (bleibt beim Bild)", onchange: () => remember(key),
+    oninput: () => { clearTimeout(typing[key]); typing[key] = setTimeout(() => remember(key), 600); } })]));
+  const bothNote = h("input", { maxLength: 1000, placeholder: "Notiz zu diesem Vergleich (optional)", style: "width:min(380px,90%)", title: "Wird nur bei „Gleich gut“ und „Beide unbrauchbar“ gespeichert." });
   const answer = (value) => (event) => send("vote", { pair: q.pair, answer: value, note: ["tie", "unusable"].includes(value) ? bothNote.value : "", notes: Object.fromEntries(q.pair.map((key) => [key, notes[key].value])), marks: Object.fromEntries(q.pair.map((key) => [key, [...picked[key]]])) })(event);
   const footer = h("p", {}, h("button", { onclick: send("undo", {}), id: "Backspace" }, "Letzte Wahl zurücknehmen (Rücktaste)"), " ", q.voted !== 0 && voteAgain(id), " ", h("a", { href: "#result/" + id }, "Ergebnis (zeigt die Namen)"));
   if (!q.pair) {
@@ -575,15 +602,24 @@ async function showQuestion(id, q) {
     return;
   }
   const chip = (key, label) => {
-    const node = h("button", { className: "chip" + (picked[key].has(label) ? " on" : ""), onclick: () => { picked[key][picked[key].has(label) ? "delete" : "add"](label); node.classList.toggle("on"); } }, label);
+    const node = h("button", { className: "chip" + (picked[key].has(label) ? " on" : ""), onclick: () => { picked[key][picked[key].has(label) ? "delete" : "add"](label); node.classList.toggle("on"); remember(key); } }, label);
     return node;
   };
+  // a picture may carry marks of another test, they stay visible here
+  const chips = Object.fromEntries(q.pair.map((key) => [key, h("div", { className: "chips" }, [...new Set([...q.known_marks, ...q.marks[key]])].map((label) => chip(key, label)))]));
+  const newMark = async () => {
+    const label = (prompt("Neue Markierung für alle Bilder dieses Tests:") || "").trim();
+    if (!label || q.known_marks.includes(label)) return;
+    await api(`tests/${id}/marks`, { mark: label });
+    q.known_marks.push(label);
+    for (const key of q.pair) if (!q.marks[key].includes(label)) chips[key].append(chip(key, label));
+  };
   const picture = (key, arrow) => h("div", {}, h("button", { className: "picture", id: arrow, onclick: answer(key) }, h("img", { src: "/img/" + key, alt: arrow === "ArrowLeft" ? "Linkes Bild" : "Rechtes Bild" })),
-    h("div", { className: "chips" }, q.known_marks.map((label) => chip(key, label))), notes[key]);
+    chips[key], notes[key]);
   const [left, right] = q.pair;
   main.replaceChildren(h("div", { className: "vote" }, h("h1", {}, library.foci.find((f) => f.id === q.focus)?.question || "Welches Bild ist besser?"), h("p", { className: "dim" }, `${q.name}${repeated(q)} · Platz ${q.place} · noch mindestens ${q.left} Entscheidungen`), h("p", { className: "dim task" }, q.text),
     h("div", { className: "pair" }, picture(left, "ArrowLeft"), picture(right, "ArrowRight")),
-    h("p", {}, h("span", { className: "dim" }, "Besseres Bild anklicken oder ← / → "), h("button", { id: "ArrowDown", onclick: answer("tie") }, "Gleich gut (↓)"), " ", h("button", { id: "x", onclick: answer("unusable") }, "Beide unbrauchbar (x)"), " ", bothNote), footer));
+    h("p", {}, h("span", { className: "dim" }, "Besseres Bild anklicken oder ← / → "), h("button", { id: "ArrowDown", onclick: answer("tie") }, "Gleich gut (↓)"), " ", h("button", { id: "x", onclick: answer("unusable") }, "Beide unbrauchbar (x)"), " ", bothNote), h("p", {}, button("Neue Markierung", newMark, "small")), footer));
 }
 addEventListener("keydown", (event) => {
   if (!location.hash.startsWith("#vote/") || event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.target.tagName === "INPUT") return;
@@ -683,14 +719,14 @@ function resultTables(r) {
   const more = total.length > 0 && h("details", {}, h("summary", {}, "Weitere Statistiken"),
     table(["Kandidat", "Bilder", "Malzeit je Bild", ...(writing ? ["Schreibzeit je Text"] : []), "Gewinnquote", "Wahrscheinlicher Bereich", "Punkte je Runde", "Schwankung", "Punkte je Minute"],
       stats.contestants.map((c) => [c.name, c.pictures, seconds(c.seconds), ...(writing ? [seconds(c.writing)] : []), c.win_rate === null ? "–" : `${c.win_rate} %`, c.win_range ? `${c.win_range[0]} bis ${c.win_range[1]} %` : "–", text(c.mean_points), c.deviation === null ? "–" : text(c.deviation), c.points_per_minute === null ? "–" : text(c.points_per_minute)])),
-    h("p", { className: "dim" }, "Zeiten: Median (kürzeste bis längste), ohne das Laden der Modelle. Gewinnquote: entschiedene Duelle; der wahre Wert liegt mit 95 % Sicherheit im angegebenen Bereich. Schwankung: 0 = in jeder Runde gleich gut. Punkte je Minute: Qualität im Verhältnis zur Malzeit."),
+    h("p", { className: "dim" }, "Zeiten: Median (kürzeste bis längste). In der längsten Malzeit steckt meist das Laden des Bildmodells; Schreibzeiten lokaler Sprachmodelle sind ohne Laden. Gewinnquote: entschiedene Duelle; der wahre Wert liegt mit 95 % Sicherheit im angegebenen Bereich. Schwankung: 0 = in jeder Runde gleich gut. Punkte je Minute: Qualität im Verhältnis zur Malzeit."),
     stats.repetition.length > 0 && [h("h2", {}, "Nach Wiederholung"), table(["Durchgang", ...columns], grouped(stats.repetition))]);
   return [headline(r), r.open > 0 && h("p", { className: "dim" }, `Runden mit offenen Bewertungen: ${r.open}`),
     total.length ? table(columns, total.map(cells)) : h("p", {}, "Noch keine Bewertung."),
     single.length > total.length && h("details", {}, h("summary", {}, "Nach Motiven"), table(["Motiv", ...columns], grouped(single))), r.interplay.map(interplayTable), more,
     r.direct.length > 0 && [h("h2", {}, "Direkte Vergleiche"), h("p", { className: "dim" }, "Nur Duelle, in denen sich genau eine Sache unterscheidet. „Deutlich“ heißt: Bei gleich guten Kandidaten käme so ein Ergebnis in weniger als 5 % der Fälle zustande."),
       table(["Was", "Besser", "Schlechter", "Duelle", "Unterschied"], r.direct.map((d) => [d.what, d.better, d.worse, `${d.won} : ${d.lost}`, d.clear ? "deutlich" : "nicht gesichert"]))],
-    r.faults.length > 0 && [h("h2", {}, "Fehlermarken"), table(["Kandidat", "Bilder mit diesem Fehler"], r.faults.map((f) => [f.name, Object.entries(f.marks).map(([label, n]) => `${label}: ${n}`).join(", ")]))]];
+    r.faults.length > 0 && [h("h2", {}, "Markierungen"), table(["Kandidat", "Bilder mit dieser Markierung"], r.faults.map((f) => [f.name, Object.entries(f.marks).map(([label, n]) => `${label}: ${n}`).join(", ")]))]];
 }
 
 async function showResult(id, single) {
@@ -710,7 +746,7 @@ async function showResult(id, single) {
 
 const LLM_HELP = {
   writers: "Machen aus dem Text einer Geschichte einen Bildprompt. Zwei Aufbereiter, die sich nur in Modell oder Anweisung unterscheiden, zeigen, was besser funktioniert. Platzhalter: {story}, {people}, {background}, {hints} (Hinweise von Stil und Perspektive), {style} (fehlt er, setzt die App den Stil selbst vor den Prompt), {view} (Perspektive mit Schreibhinweisen), {view_short} (nur ihr erster Satz).",
-  judges: "Modelle, die Bilder lesen können. Jedes Paar wird zweimal gefragt, mit vertauschter Reihenfolge; widerspricht sich das Modell, zählt es als „gleich gut“. Platzhalter: {task}, {style}, {marks} (Fehlermarken).",
+  judges: "Modelle, die Bilder lesen können. Jedes Paar wird zweimal gefragt, mit vertauschter Reihenfolge; widerspricht sich das Modell, zählt es als „gleich gut“. Platzhalter: {task}, {style}, {marks} (Markierungen des Tests). Markierungen und eine Notiz je Bild verlangt die App von jedem Modell, auch wenn die Anweisung sie nicht erwähnt.",
 };
 
 function connectionForm(preset, close) {
@@ -790,6 +826,7 @@ function pictureFacts(p) {
   return [
     p.tests.map((t) => lines("Test", [["Name", h("a", { href: "#result/" + t.id, onclick: () => viewer.close() }, t.name)], ["Vergleich", library.foci.find((f) => f.id === t.focus)?.name || "Alles gegen alles"], ["Kandidat", t.contestant],
       ["Motiv", t.motif], ["Aufgabe", t.task], ["Aufbereitung", t.writer], ...(t.ratings.length ? t.ratings.map((r) => ["Wertung " + r.name, [judged(r), r.marks.join(", "), r.note && `Notiz: ${r.note}`].filter(Boolean).join("\n")]) : [["Wertung", "noch keine"]])])),
+    p.remarks.length > 0 && lines("Markierungen und Notizen", p.remarks.map((r) => [r.name, [r.marks.join(", "), r.note].filter(Boolean).join("\n")])),
     !p.tests.length && lines("Test", [["Name", p.made_for ? `keiner mehr, gemalt für „${p.made_for}“` : "keiner"], ["Motiv", p.prompt]]),
     lines("Prompt", [["", h("span", { style: "white-space:pre-wrap" }, request.prompt || "unbekannt")]]),
     lines("Generierung", [["Modell", p.model], ["Rezept", `${p.recipe.name || "nicht mehr installiert"} (${request.model?.recipe})`], ["LoRAs", (request.lora || []).map((l) => `${l.path.replace(".safetensors", "")} ${l.multiplier}`).join(", ") || "keine"],

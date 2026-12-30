@@ -1,5 +1,5 @@
 {
- "marks": ["Person zu viel", "Person fehlt", "Körperteil zu viel", "Körperteil fehlt", "Falsche Handlung", "Falsches Aussehen", "Falsche Kleidung", "Falsche Perspektive", "Gegenstand falsch oder fehlt", "Falscher Stil"],
+ "marks": ["Extra person", "Missing person", "Extra body part", "Missing body part", "Wrong action", "Wrong appearance", "Wrong clothes", "Wrong perspective", "Object wrong or missing", "Wrong style"],
  "default_look": "realistic",
  "default_view": "scene",
  "foci": [

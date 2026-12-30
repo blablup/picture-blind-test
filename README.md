@@ -49,30 +49,40 @@ BLINDTEST_MODELS=/path/to/models BLINDTEST_SERVER=http://127.0.0.1:8011 python3 
 or in a container:
 
 ```bash
-MODEL_DIR=/path/to/models podman-compose up -d      # or: docker compose up -d
+BLINDTEST_MODELS=/path/to/models podman-compose up -d      # or: docker compose up -d
 ```
 
 Then open <http://127.0.0.1:8013>. `contrib/` has a Podman Quadlet for systemd.
+
+Paths belong into `~/.config/blind-test/config.env` (template: `contrib/config.env`). The Quadlet reads it by itself, the other ways like this:
+
+```bash
+podman-compose --env-file ~/.config/blind-test/config.env up -d
+set -a; . ~/.config/blind-test/config.env; set +a; python3 app/app.py
+```
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `BLINDTEST_SERVER` | `http://127.0.0.1:8011` | address of `sd-server` |
 | `BLINDTEST_MODELS` | `./models` | its model folder, only read |
 | `BLINDTEST_DATA` | `./data` | pictures, texts, tests, votes, own presets |
+| `BLINDTEST_LIBRARY` | `app/library.json` | built-in motifs, styles, instructions and marks; a copy with your own collection |
 | `BLINDTEST_PORT` | `8013` | port of the page |
 | `BLINDTEST_BIND` | `127.0.0.1` | address to listen on |
 | `BLINDTEST_HOSTS` | empty | further host names the page may be opened with, e.g. `box`; a container has to publish the same port it listens on |
 
 **There is no login.** Whoever reaches the port can use the stored API keys. Keep it on `127.0.0.1`, or put a proxy with authentication in front. Keys are stored in `data/custom.json` (mode 0600) and never sent to the page or into an export; name and address of a connection are part of an export.
 
-An optional `app/server.json` describes your image server: `{"hint": "Start it with ...", "image": "...", "files": [{"dest": "vae/x.safetensors", "url": "...", "sha256": "..."}]}`. The page shows `hint` when the server cannot be reached; `image` and the files a test uses go into its export, so that it names exactly what painted the pictures.
+An optional `app/server.json` describes your image server: `{"hint": "Start it with ...", "idle_seconds": 120, "image": "...", "files": [{"dest": "vae/x.safetensors", "url": "...", "sha256": "..."}]}`. The page shows `hint` when the server cannot be reached; `idle_seconds` is the server's `--weight-residency-ttl`, a local language model waits that long after the last picture until the card is free; `image` and the files a test uses go into its export, so that it names exactly what painted the pictures.
 
 ## How a test works
 
 1. Choose what to compare, the contestants, the motifs and what stays the same.
 2. Missing texts and pictures are made in the background, model by model. With several repetitions only the seed changes.
+   Models that run on this machine take turns on the graphics card: all texts, one language model after the other, then all pictures, then the judges. Before a change the app unloads what it loaded (Ollama, llama-server in router mode). Language models elsewhere, also Ollama's cloud models, work at the same time as the image models. A local model behind a gateway cannot be recognised: choose "immer" (always) in the test, or `"order": "steps"`.
 3. All contestants of a motif form a round. Pairs are asked until the best three are known; undecided pairs share their points (3, 2, 1).
-4. Judge models see every pair twice with swapped sides. If they contradict themselves, it counts as a tie.
+4. Every picture can get marks ("Extra person", "Wrong action", ...) and a note. They belong to the person and the picture: stored at once, there again in other tests and after voting anew. Only the note about a comparison goes with the vote. A test can have marks of its own, also added while voting, with or without the built-in ones; they are part of its export.
+5. Judge models see every pair twice with swapped sides. If they contradict themselves, it counts as a tie. They use the marks of the test and write a note about each picture, too; only marks they set both times are kept. They never see what people marked or wrote.
 
 Style and perspective are chosen in the test, not in the motif: a prompt with `{style}` or a story works with all of them. Instructions for language models may use `{story}`, `{people}`, `{background}`, `{style}`, `{view}`, `{view_short}` and `{hints}`. If a language model refuses or asks back instead of writing a prompt, that is shown as the reason and nothing is painted.
 
@@ -92,10 +102,12 @@ curl -s http://127.0.0.1:8013/api/tests -H 'Content-Type: application/json' -d '
 | Call | Purpose |
 |---|---|
 | `GET /api/library` | all presets with their ids, recipes, LoRAs |
-| `POST /api/plan`, `POST /api/tests` | estimate / start a test: `focus`, `models`, `prompts`, `looks`, `views`, `writers`, `llms`, `judges`, `count`, `text_per_seed`, `against` |
+| `POST /api/plan`, `POST /api/tests` | estimate / start a test: `focus`, `models`, `prompts`, `looks`, `views`, `writers`, `llms`, `judges`, `count`, `text_per_seed`, `order` (`auto`, `steps`, `parallel`), `marks` (own ones), `default_marks` (false = without the built-in ones), `against` |
 | `GET /api/tests`, `GET /api/tests/<id>` | progress; done when `open` is 0 and `left` is 0 for all `voters` |
 | `GET /api/tests/<id>/result[/<view>]` | `@humans` (default), `@judges`, `@all:2,scene=0.5` (people weigh 2, judge `scene` 0.5) or the id of one voter |
 | `GET /api/tests/<id>/question/<alias>`, `POST .../vote`, `.../undo` | vote as a person |
+| `POST /api/tests/<id>/remark` | keep marks and notes without a vote: `{"alias": "", "marks": {"<picture>": ["Extra person"]}, "notes": {"<picture>": "..."}}` |
+| `POST /api/tests/<id>/marks` | one more mark for a test: `{"mark": "Blurry face"}` |
 | `POST /api/tests/<id>/judges` | other judge models, also for a finished test |
 | `POST /api/tests/<id>/pause`, `resume`, `restart`, `refresh`, `reset`, `update`, `delete` | control a test |
 | `GET /api/tests/<id>/export[/results][/pictures]`, `POST /api/import` | ZIP file (`application/zip`) |
@@ -110,7 +122,7 @@ python3 app/app.py --check                  # self-check without any server
 python3 -m unittest discover tests          # end to end with simulated servers
 ```
 
-`store.py` files, `presets.py` presets and validation, `llm.py` language models, `testing.py` rounds, votes and results, `workers.py` background jobs, `pictures.py` cache, `transfer.py` export and import, `app.py` web server, `index.html` the page, `library.json` built-in presets.
+`store.py` files, `presets.py` presets and validation, `llm.py` language models, `testing.py` rounds, votes and results, `remarks.py` marks and notes about pictures, `workers.py` background jobs, `pictures.py` cache, `transfer.py` export and import, `app.py` web server, `index.html` the page, `library.json` built-in presets.
 
 ## Licence
 

@@ -3,6 +3,7 @@
   test.json              settings with copies of all presets and recipes, seeds, every picture with its exact order to
                          sd-server and the text the language model wrote, model files with checksums, server image
   votes/<voter>.jsonl    optional: votes of the user and of the judges, needed to restore the result
+  remarks/<person>.json  optional: marks and notes of people about the pictures
   results/<voter>.json   optional: ranking, duels, faults and notes; result.md is the short version for people
   images/<key>.png       optional: the pictures
 
@@ -14,6 +15,7 @@ import re
 import time
 import zipfile
 
+import remarks
 from presets import list_loras, load_library, load_recipe, with_adults_rule
 from store import APP, LOCK, InputError, cache_path, is_cached, read_json, text_path, write_file, write_json
 from testing import build_request, humans_of, judges_of, load_test, result, test_images, test_path, votes_path
@@ -57,7 +59,7 @@ def used_files(test):
 
 
 def describe(test_id):
-    """Everything but the pictures: (content of test.json, voter -> votes)."""
+    """Everything but the pictures: (content of test.json, voter -> votes, person -> remarks)."""
     with LOCK:
         test, connections = load_test(test_id), load_library()["connections"]
         used = {entry["connection"] for kind in ("writers", "judges", "llms") for entry in test[kind]}
@@ -68,7 +70,9 @@ def describe(test_id):
                     votes[voter] = file.read()
         content = {"format": FORMAT, "version": 1, "exported": time.strftime("%Y-%m-%d %H:%M"), "server_image": read_json(f"{APP}/server.json", {}).get("image"), "files": used_files(test),
                    "connections": [{name: c[name] for name in ("id", "name", "url")} for c in connections if c["id"] in used], "test": test, "pictures": [picture_entry(image) for image in test_images(test)]}
-    return content, votes
+        keys = {entry["key"] for entry in content["pictures"]}
+        said = {voter: {key: remark for key, remark in remarks.remarks_of(voter).items() if key in keys} for voter in dict(humans_of(test))}
+    return content, votes, said
 
 
 def summary_text(results):
@@ -85,7 +89,7 @@ def summary_text(results):
 
 def export(test_id, stream, with_results, with_pictures):
     """Write the ZIP file to a stream; pictures are packed one by one."""
-    content, votes = describe(test_id)
+    content, votes, said = describe(test_id)
     results = [result(test_id, voter) for voter in votes] if with_results else []
     with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("test.json", json.dumps(content, ensure_ascii=False, indent=1))
@@ -95,6 +99,9 @@ def export(test_id, stream, with_results, with_pictures):
             archive.writestr(f"results/{shown['view'] or 'user'}.json", json.dumps(shown, ensure_ascii=False, indent=1))
         for voter, lines in votes.items() if with_results else ():
             archive.writestr(f"votes/{voter or 'user'}.jsonl", lines)
+        for voter, pictures in said.items() if with_results else ():
+            if pictures:
+                archive.writestr(f"remarks/{voter or 'user'}.json", json.dumps(pictures, ensure_ascii=False, indent=1))
         for key in dict.fromkeys(entry["key"] for entry in content["pictures"]) if with_pictures else ():
             if is_cached(key):
                 archive.write(cache_path(key), f"images/{key}.png", zipfile.ZIP_STORED)
@@ -140,6 +147,7 @@ def adopt(content, warnings):
     test = upgrade({name: value for name, value in source.items() if name not in ("id", "revision")})
     test |= {"salt": source.get("salt") or source["id"], "state": "paused", "errors": {}, "judge_errors": {}}
     test["writers"] = [{**writer, "template": with_adults_rule(writer["template"])} for writer in test["writers"]]
+    test |= {name: remarks.parse_marks(test[name]) for name in ("marks", "default_marks") if name in test}
     names = [judge["id"] for judge in test["judges"]] + [human["id"] for human in test.get("humans", [])] + [picture["key"] for picture in test.get("against", {}).get("pictures", [])]
     if not all(re.fullmatch(r"[A-Za-z0-9-]+", name) for name in names):
         raise InputError(BROKEN)  # they become part of file names
@@ -202,6 +210,12 @@ def restored_votes(lines, keys):
     return "".join(result).encode()
 
 
+def restored_remarks(data, lines, keys):
+    """Marks and notes of one person with the present keys; older exports have them in the votes."""
+    said = {keys[key]: remark for key, remark in json.loads(data).items() if key in keys} if data else remarks.in_votes(map(json.loads, (lines or b"").decode().splitlines()))
+    return remarks.parse_remarks({"marks": {key: remark.get("marks", []) for key, remark in said.items()}, "notes": {key: remark.get("note", "") for key, remark in said.items()}})
+
+
 def load(file):
     """Import an exported test as a new, paused one."""
     warnings = set()
@@ -215,10 +229,13 @@ def load(file):
             restore_texts(test, saved)
             keys = restore_pictures(archive, test_images(test), saved, test["name"])
             votes = {voter: restored_votes(data, keys) for voter in all_voters(test) if (data := read_member(archive, f"votes/{voter or 'user'}.jsonl", MAX_JSON))}
+            said = {(voter, name): restored_remarks(read_member(archive, f"remarks/{voter or 'user'}.json", MAX_JSON), votes.get(voter), keys) for voter, name in humans_of(test)}
             test["id"] = f"{time.strftime('%Y%m%d-%H%M%S')}-{os.urandom(2).hex()}"
             test["name"] = f"{test['name']} (Import)"
             for voter, lines in votes.items():
                 write_file(votes_path(test["id"], voter), lines)
+            for (voter, name), pictures in said.items():
+                remarks.save_remarks(voter, name, pictures, fill=True)
             write_json(test_path(test["id"]), test)
     except InputError:
         raise

@@ -1,6 +1,7 @@
 """Files of the blind test app. Everything lives below DATA:
 
   custom.json                    own presets, LLM connections with their keys
+  remarks.json                   marks and notes of people about pictures
   cache/<key>.png|.json          one generated picture and how it was made
   texts/<key>.json               one image prompt written by a language model
   tests/<id>.json                one test with a copy of its presets, so later edits do not change it
@@ -14,6 +15,7 @@ import threading
 APP = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.abspath(os.environ.get("BLINDTEST_DATA", "data"))
 MODELS = os.path.abspath(os.environ.get("BLINDTEST_MODELS", "models"))
+LIBRARY = os.path.abspath(os.environ.get("BLINDTEST_LIBRARY") or f"{APP}/library.json")
 LOCK = threading.RLock()
 
 
