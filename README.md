@@ -65,7 +65,7 @@ Then open <http://127.0.0.1:8013>. `contrib/` has a Podman Quadlet for systemd.
 
 **There is no login.** Whoever reaches the port can use the stored API keys. Keep it on `127.0.0.1`, or put a proxy with authentication in front. Keys are stored in `data/custom.json` (mode 0600) and never sent to the page or into an export; name and address of a connection are part of an export.
 
-An optional `app/server.json` (`{"image": "...", "files": [{"dest": "vae/x.safetensors", "url": "...", "sha256": "..."}]}`) is copied into exports, so that they name exactly what painted the pictures.
+An optional `app/server.json` describes your image server: `{"hint": "Start it with ...", "image": "...", "files": [{"dest": "vae/x.safetensors", "url": "...", "sha256": "..."}]}`. The page shows `hint` when the server cannot be reached; `image` and the files a test uses go into its export, so that it names exactly what painted the pictures.
 
 ## How a test works
 

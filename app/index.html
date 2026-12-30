@@ -401,7 +401,7 @@ function startBar() {
 // --- tests ---------------------------------------------------------------------
 
 const WAITING = {
-  image: () => "Der Bilddienst (sd-server) ist nicht erreichbar. Bewerten geht auch ohne ihn.",
+  image: () => ["Der Bilddienst (sd-server) ist nicht erreichbar.", library.server_hint, "Bewerten geht auch ohne ihn."].filter(Boolean).join(" "),
   text: (reason) => `Sprachmodell für die Aufbereitung nicht erreichbar, neuer Versuch alle 10 s: ${reason}`,
   judge: (reason) => `Sprachmodell für die Bewertung nicht erreichbar, neuer Versuch alle 10 s: ${reason}`,
 };

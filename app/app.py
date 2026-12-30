@@ -23,7 +23,7 @@ import testing
 import transfer
 import workers
 from llm import fill, json_answer, list_models
-from store import APP, DATA, LOCK, InputError, cache_path, is_cached, prepare
+from store import APP, DATA, LOCK, InputError, cache_path, is_cached, prepare, read_json
 
 PORT = int(os.environ.get("BLINDTEST_PORT", "8013"))
 BIND = os.environ.get("BLINDTEST_BIND", "127.0.0.1")  # there is no login: only a container may listen on more
@@ -41,7 +41,7 @@ def overview():
 
 KIND = "|".join(presets.KINDS)
 GET_ROUTES = [
-    (r"/api/library", lambda: {**presets.public_library(), "max_seeds": testing.MAX_SEEDS}),
+    (r"/api/library", lambda: {**presets.public_library(), "max_seeds": testing.MAX_SEEDS, "server_hint": read_json(f"{APP}/server.json", {}).get("hint", "")}),
     (r"/api/connections/([^/]+)/models", list_models),
     (r"/api/cache/([0-9a-f]{24})", pictures.details),
     (r"/api/tests", overview),
