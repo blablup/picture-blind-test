@@ -3,7 +3,7 @@
   test.json              settings with copies of all presets and recipes, seeds, every picture with its exact order to
                          sd-server and the text the language model wrote, model files with checksums, server image
   votes/<voter>.jsonl    optional: votes of the user and of the judges, needed to restore the result
-  remarks/<person>.json  optional: marks and notes of people about the pictures
+  remarks/<person>.json  optional: marks, notes and stars of people about the pictures
   results/<voter>.json   optional: ranking, duels, faults and notes; result.md is the short version for people
   images/<key>.png       optional: the pictures
 
@@ -28,8 +28,8 @@ BROKEN = "Die Datei ist kein vollständiger Export eines Tests."
 # --- export ----------------------------------------------------------------------
 
 def identity(image):
-    """Finds the same picture again after an import, whatever its key is."""
-    return json.dumps([image["prompt"]["id"], image["names"], image["seed"], bool(image.get("rival"))], sort_keys=True)
+    """Finds the same picture again after an import, whatever its key is and before its text is restored."""
+    return json.dumps([image["prompt"]["id"], image["names"], image.get("picked") or (image["seed"] if image.get("rival") else image["slot"]), bool(image.get("rival"))], sort_keys=True)
 
 
 def all_voters(test):
@@ -80,8 +80,8 @@ def summary_text(results):
     lines = []
     for shown in results:
         voter = next((v["name"] for v in shown["voters"] if v["id"] == shown["view"]), "allen Menschen zusammen")
-        lines += [f"# {shown['name']}: Wertung von {voter}", "", "| Motiv | Kandidat | Punkte | Platz 1 | Duelle gewonnen | Gleich gut | Unbrauchbar |", "|---|---|---|---|---|---|---|"]
-        lines += [f"| {r['group'] or 'Gesamt'} | {r['name']} | {r['points']} | {r['firsts']} | {r['won']} von {r['duels']} | {r['tied']} | {r['unusable']} |" for r in shown["rows"]]
+        lines += [f"# {shown['name']}: Wertung von {voter}", "", "| Motiv | Kandidat | Punkte | Platz 1 | Duelle gewonnen | Gleich gut | Unbrauchbar | Sterne |", "|---|---|---|---|---|---|---|---|"]
+        lines += [f"| {r['group'] or 'Gesamt'} | {r['name']} | {r['points']} | {r['firsts']} | {r['won']} von {r['duels']} | {r['tied']} | {r['unusable']} | {'–' if r['stars'] is None else r['stars']} |" for r in shown["rows"]]
         lines += ["", "| Was | Besser | Schlechter | Duelle | Unterschied |", "|---|---|---|---|---|"]
         lines += [f"| {d['what']} | {d['better']} | {d['worse']} | {d['won']} : {d['lost']} | {'deutlich' if d['clear'] else 'nicht gesichert'} |" for d in shown["direct"]] + [""]
     return "\n".join(lines)
@@ -145,10 +145,11 @@ def adopt(content, warnings):
     """The exported test with a new id. salt keeps the order of the pairs and its texts apart from those of other tests."""
     source, library = content["test"], load_library()
     test = upgrade({name: value for name, value in source.items() if name not in ("id", "revision")})
-    test |= {"salt": source.get("salt") or source["id"], "state": "paused", "errors": {}, "judge_errors": {}}
+    test |= {"salt": source.get("salt") or source["id"], "state": "finished" if source.get("state") == "finished" else "paused", "errors": {}, "judge_errors": {},
+             "redo": {str(key): int(seed) for key, seed in source.get("redo", {}).items()}}
     test["writers"] = [{**writer, "template": with_adults_rule(writer["template"])} for writer in test["writers"]]
     test |= {name: remarks.parse_marks(test[name]) for name in ("marks", "default_marks") if name in test}
-    names = [judge["id"] for judge in test["judges"]] + [human["id"] for human in test.get("humans", [])] + [picture["key"] for picture in test.get("against", {}).get("pictures", [])]
+    names = [judge["id"] for judge in test["judges"]] + [human["id"] for human in test.get("humans", [])] + [picture["key"] for picture in [*test.get("against", {}).get("pictures", []), *test.get("pictures", [])]]
     if not all(re.fullmatch(r"[A-Za-z0-9-]+", name) for name in names):
         raise InputError(BROKEN)  # they become part of file names
     mine, theirs = {c["id"]: c for c in library["connections"]}, {c["id"]: c for c in content["connections"]}
@@ -205,15 +206,15 @@ def restored_votes(lines, keys):
     for entry in map(json.loads, lines.decode().splitlines()):
         if not all(key in keys for key in entry["pair"]):
             continue
-        moved = {name: {keys[key]: value for key, value in entry.get(name, {}).items() if key in keys} for name in ("marks", "notes")}
+        moved = {name: {keys[key]: value for key, value in entry.get(name, {}).items() if key in keys} for name in ("marks", "notes", "stars")}
         result.append(json.dumps({**entry, **moved, "pair": [keys[key] for key in entry["pair"]], "answer": keys.get(entry["answer"], entry["answer"])}, ensure_ascii=False) + "\n")
     return "".join(result).encode()
 
 
 def restored_remarks(data, lines, keys):
-    """Marks and notes of one person with the present keys; older exports have them in the votes."""
+    """Marks, notes and stars of one person with the present keys; older exports have them in the votes."""
     said = {keys[key]: remark for key, remark in json.loads(data).items() if key in keys} if data else remarks.in_votes(map(json.loads, (lines or b"").decode().splitlines()))
-    return remarks.parse_remarks({"marks": {key: remark.get("marks", []) for key, remark in said.items()}, "notes": {key: remark.get("note", "") for key, remark in said.items()}})
+    return remarks.parse_remarks({"marks": {key: remark.get("marks", []) for key, remark in said.items()}, "notes": {key: remark.get("note", "") for key, remark in said.items()}, "stars": {key: remark.get("stars") for key, remark in said.items()}})
 
 
 def load(file):

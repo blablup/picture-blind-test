@@ -19,7 +19,7 @@ PLACE_POINTS = (3, 2, 1)
 MAX_SEEDS = 10
 MODEL_SWITCH_SECONDS = 20
 PRESET_KINDS = ("models", "prompts", "looks", "views", "writers", "judges")
-DIMENSIONS = {"models": "Bildmodell", "looks": "Stil", "views": "Perspektive", "prompts": "Prompt-Fassung", "writers": "Anweisung", "llms": "Sprachmodell"}  # what contestants can differ in
+DIMENSIONS = {"models": "Bildmodell", "looks": "Stil", "views": "Perspektive", "prompts": "Prompt-Fassung", "writers": "Anweisung", "llms": "Sprachmodell", "own": "Eigene Auswahl"}  # what contestants can differ in
 USER = ""  # voter id of somebody who gave no alias; others have human_id(alias), judges the id of their preset
 ALIAS = 40  # longest alias
 NO_ALIAS = "Ohne Alias"
@@ -109,8 +109,8 @@ def test_images(test):
     version = test.get("id"), test.get("revision", 0)
     if version in IMAGES:
         return IMAGES[version]
-    images = []
-    for model in sorted(test["models"], key=lambda m: m["base"]):
+    images = list(test.get("pictures", []))  # chosen ones, see selection.py
+    for model in () if images else sorted(test["models"], key=lambda m: m["base"]):
         recipe = test["recipes"][model["base"]]
         for prompt in test["prompts"]:
             for chosen, changes in settings_of(test, prompt):
@@ -119,18 +119,29 @@ def test_images(test):
                     for names, text, source, writer in texts_of(test, shown, seed):
                         names = {"models": model["name"], **chosen, **names}
                         key = image_key(model, text, prompt["shape"], seed, recipe) if text else "pending-" + fingerprint([source, names, seed])
-                        images.append({"key": key, "model": model, "names": names, "name": name_of(test, names), "prompt": shown, "seed": seed, "text": text, "source": source, "writer": writer})
-    images += older_pictures(test)
+                        images.append({"key": key, "model": model, "names": names, "name": name_of(test, names), "prompt": shown, "seed": seed, "slot": seed, "text": text, "source": source, "writer": writer})
+    images = [redone(test, image) for image in images + older_pictures(test)]
     if "id" in test and all(image["text"] for image in images):
         IMAGES[version] = images
     return images
+
+
+def redone(test, image):
+    """The picture that took the place of one that went wrong, see redo_picture: same order, another seed. Its slot, the seed that
+    decides which pictures compete, stays."""
+    while image["text"] and test.get("redo", {}).get(image["key"], 0) > image["seed"]:
+        seed = test["redo"][image["key"]]
+        key = image_key(image["model"], image["text"], image["prompt"]["shape"], seed, test["recipes"][image["model"]["base"]])
+        image = {**image, "key": key, "seed": seed, "redone": image.get("redone", 0) + 1}
+    return image
 
 
 def older_pictures(test):
     """Pictures of the older test this one competes with. The first seed there meets the first seed here, and so on."""
     against = test.get("against")
     slots = dict(zip(against["seeds"], test["seeds"], strict=False)) if against else {}
-    return [{**picture, "name": f"alt: {picture['name']}", "rival": True, "slot": slots[picture["seed"]], "source": None, "writer": None} for picture in (against or {}).get("pictures", []) if picture["seed"] in slots]
+    slot_there = lambda picture: picture.get("slot", picture["seed"])  # copies of older versions have no slot
+    return [{**picture, "name": f"alt: {picture['name']}", "rival": True, "slot": slots[slot_there(picture)], "source": None, "writer": None} for picture in (against or {}).get("pictures", []) if slot_there(picture) in slots]
 
 
 def own_pictures(test):
@@ -138,11 +149,15 @@ def own_pictures(test):
     return [image for image in test_images(test) if not image.get("rival") and is_cached(image["key"])]
 
 
+def motif_content(prompt):
+    """What a motif shows: the story, else the description, else the prompt."""
+    return " ".join((prompt.get("story") or prompt.get("de") or json.dumps([prompt.get("text"), prompt.get("variants")])).split())
+
+
 def same_motif(one, two):
-    """Presets keep their id; motifs sent by another program or imported are recognised by what they show: the story, else
-    the description, else the prompt. So other prompts for the same scene still meet."""
-    content = lambda prompt: " ".join((prompt.get("story") or prompt.get("de") or json.dumps([prompt.get("text"), prompt.get("variants")])).split())
-    return one["id"] == two["id"] and not one["id"].startswith("sent-") or content(one) == content(two)
+    """Presets keep their id; motifs sent by another program or imported are recognised by what they show, so
+    other prompts for the same scene still meet."""
+    return one["id"] == two["id"] and not one["id"].startswith("sent-") or motif_content(one) == motif_content(two)
 
 
 def pick_against(wanted, test, old):
@@ -161,7 +176,7 @@ def pick_against(wanted, test, old):
     for picture in pictures:
         motif = next((prompt for prompt in test["prompts"] if same_motif(prompt, picture["prompt"])), None)
         if motif and picture["name"] in names:
-            chosen.append({**{field: picture[field] for field in ("key", "model", "names", "name", "seed", "text")}, "prompt": {**picture["prompt"], "id": motif["id"]}})
+            chosen.append({**{field: picture[field] for field in ("key", "model", "names", "name", "seed", "slot", "text")}, "prompt": {**picture["prompt"], "id": motif["id"]}})
     if not chosen:
         raise InputError(f"„{name}“ hat zu den gewählten Motiven und Kandidaten keine fertigen Bilder.")
     test["recipes"] = {**{picture["model"]["base"]: recipes[picture["model"]["base"]] for picture in chosen}, **test["recipes"]}
@@ -301,6 +316,8 @@ def draft_test(data, old=None):
     """Turn the form or the request of another program into a test. `old`: the test it replaces; its copies
     stand in for presets that were deleted or sent by another program. A new test names such a test as `base`."""
     library, copies = load_library(), old or (load_test(data["base"]) if data.get("base") else None)
+    if copies and "pictures" in copies:
+        raise InputError("Ein Test aus ausgewählten Bildern lässt sich nicht neu zusammenstellen. Bitte einen neuen anlegen.")
     for kind in PRESET_KINDS if copies else ():
         known = {preset["id"] for preset in library[kind]}
         library[kind] = library[kind] + [preset for preset in copies[kind] if preset["id"] not in known]
@@ -321,7 +338,7 @@ def draft_test(data, old=None):
             "writers": resolve("writers", data.get("writers") if has_story else [], library, "Aufbereiter", required=False), "llms": llms if has_story else [],
             "judges": resolve("judges", data.get("judges"), library, "Bewerter", required=False),
             "default_look": default_of(library, "look"), "default_view": default_of(library, "view"), "text_per_seed": bool(data.get("text_per_seed")), "order": data.get("order", "auto"),
-            "marks": remarks.parse_marks(data.get("marks") or []), "default_marks": library["marks"] if data.get("default_marks", True) else [], "errors": {}, "judge_errors": {}, **({"salt": old["salt"]} if old and "salt" in old else {})}
+            "marks": remarks.parse_marks(data.get("marks") or []), "default_marks": library["marks"] if data.get("default_marks", True) else [], "errors": {}, "judge_errors": {}, "redo": {} if data.get("fresh") or not copies else copies.get("redo", {}), **({"salt": old["salt"]} if old and "salt" in old else {})}
     check_focus(test, library["foci"], 1 if data.get("against") else 2)
     if has_story and not test["writers"] and any("story" in p and "variants" not in p for p in prompts):
         raise InputError("Für Geschichten bitte mindestens einen Aufbereiter wählen.")
@@ -360,6 +377,11 @@ def require_heats(test):
 def create_test(data):
     test = draft_test(data)
     require_heats(test)
+    return store_new(test, data)
+
+
+def store_new(test, data):
+    """Give a drafted test its name and id and start it."""
     name = text_field(data, "name", 120, required=False) or time.strftime("Test vom %d.%m.%Y %H:%M")
     test |= {"id": f"{time.strftime('%Y%m%d-%H%M%S')}-{os.urandom(2).hex()}", "name": name, "state": "running"}
     with LOCK:
@@ -424,7 +446,9 @@ def settings_differ(one, two):
 
 
 def outdated(test, library):
-    """Names of presets that were changed after the test was made."""
+    """Names of presets that were changed after the test was made. Chosen pictures do not come from any."""
+    if "pictures" in test:
+        return []
     names = []
     for kind in PRESET_KINDS:
         stored = {preset["id"]: preset for preset in library[kind]}
@@ -451,11 +475,18 @@ def reset_votes(test_id, data):
     for known, _ in voters_of(load_test(test_id)):
         if voter in (None, known):
             forget_votes(test_id, known)
-    return {} if voter in dict(humans_of(load_test(test_id))) else set_state(test_id, "running")
+    test = load_test(test_id)
+    return {} if voter in dict(humans_of(test)) and test["state"] != "finished" else set_state(test_id, "running")
+
+
+def state_after_change(test):
+    """There is something to do again, so a complete or finished test goes on. A paused one with open pictures stays paused."""
+    complete = all(is_cached(image["key"]) or failure(test, image) for image in test_images(test))
+    return "running" if complete or test["state"] == "finished" else test["state"]
 
 
 def set_judges(test_id, data):
-    """Give a test other judge models; everything else, all pictures and votes stay. A paused test with open pictures stays paused."""
+    """Give a test other judge models; everything else, all pictures and votes stay."""
     with LOCK:
         test, library = load_test(test_id), load_library()
         known = {judge["id"] for judge in library["judges"]}
@@ -464,9 +495,25 @@ def set_judges(test_id, data):
         for judge in judges:  # votes of an earlier time with other instructions or another model are of no use
             if judge["id"] not in before or settings_differ(before[judge["id"]], judge):
                 forget_votes(test_id, judge["id"])
-        complete = all(is_cached(image["key"]) or failure(test, image) for image in test_images(test))
-        update_test(test_id, lambda stored: stored.update(judges=judges, judge_errors={}, state="running" if complete else stored["state"]))
+        update_test(test_id, lambda stored: stored.update(judges=judges, judge_errors={}, state=state_after_change(test)))
     return {"id": test_id}
+
+
+def redo_picture(test_id, data):
+    """Paint one picture of a test again because something went wrong: same order, next free seed. The old picture stays in the
+    cache and in other tests; votes on it no longer count here."""
+    with LOCK:
+        test = load_test(test_id)
+        images = test_images(test)
+        image = next((image for image in images if image["key"] == data.get("picture")), None)
+        if not image or not is_cached(image["key"]):
+            raise InputError("Dieses Bild gehört nicht (mehr) zum Test oder ist noch nicht gemalt.")
+        recipe, seed = test["recipes"][image["model"]["base"]], max(other["seed"] for other in images) + 1
+        while is_cached(image_key(image["model"], image["text"], image["prompt"]["shape"], seed, recipe)):
+            seed += 1
+        update_test(test_id, lambda stored: stored.update(redo={**stored.get("redo", {}), image["key"]: seed}, revision=stored.get("revision", 0) + 1, state=state_after_change(test)))
+        IMAGES.pop((test_id, test.get("revision", 0)), None)
+    return {"seed": seed}
 
 
 def claim_votes(data):
@@ -484,7 +531,7 @@ def claim_votes(data):
 
 
 def set_state(test_id, state):
-    """Pause or resume; resuming tries everything that failed again."""
+    """Pause, finish (nobody has to vote on the rest) or resume; resuming tries everything that failed again."""
     def change(test):
         test["state"] = state
         if state == "running":
@@ -583,7 +630,7 @@ def heats(test, only_ready=True):
     grouped = collections.defaultdict(lambda: collections.defaultdict(list))
     for image in images:
         others = tuple((kind, name) for kind, name in image["names"].items() if kind != test["focus"]) if test["focus"] else ()
-        seed = image["seed"] if test["focus"] or len(contestants[image["prompt"]["id"]]) > 1 else 0
+        seed = image["slot"] if test["focus"] or len(contestants[image["prompt"]["id"]]) > 1 else 0
         grouped[image["prompt"]["id"], seed, others][image["key"]].append(image)
     for (motif, seed, _), entries in grouped.items():
         for image in rivals:  # they meet the new pictures in every group of their motif
@@ -622,16 +669,18 @@ def judges_of(test):
 
 
 def voters_of(test):
-    """People with votes (at least one entry, so that programs always find one) and all judges."""
-    return ([human for human in humans_of(test) if os.path.exists(votes_path(test["id"], human[0]))] or [(USER, NO_ALIAS)]) + judges_of(test)
+    """People with votes or stars (at least one entry, so that programs always find one) and all judges."""
+    keys = {image["key"] for image in test_images(test)}
+    rated = lambda voter: any("stars" in said for key, said in remarks.remarks_of(voter).items() if key in keys)
+    return ([human for human in humans_of(test) if os.path.exists(votes_path(test["id"], human[0])) or rated(human[0])] or [(USER, NO_ALIAS)]) + judges_of(test)
 
 
 def votes_path(test_id, voter=USER):
     return test_path(test_id, f"votes.{voter}.jsonl" if voter else "votes.jsonl")
 
 
-Votes = collections.namedtuple("Votes", "lines winners unusable marks notes")
-NO_VOTES = Votes({}, {}, frozenset(), {}, {})
+Votes = collections.namedtuple("Votes", "lines winners unusable marks notes stars")
+NO_VOTES = Votes({}, {}, frozenset(), {}, {}, {})
 
 
 def vote_lines(test_id, voter):
@@ -644,8 +693,8 @@ def vote_lines(test_id, voter):
 
 def load_votes(test, voter=USER):
     """Votes of one voter on pictures that still belong to the test: lines (pair -> stored entry, the last one counts), winners (pair -> key; in a tie
-    simply the one shown first, so that the knock-out can go on), unusable pictures, marks (key -> faults), notes (key -> text about this picture). Marks and notes of people do not depend on their votes, see remarks.py."""
-    votes, keys = Votes({}, {}, set(), {}, {}), {image["key"] for image in test_images(test)}
+    simply the one shown first, so that the knock-out can go on), unusable pictures, marks (key -> faults), notes (key -> text about this picture), stars (key -> 0 to 5; 0 = unusable). What people say about pictures does not depend on their votes, see remarks.py."""
+    votes, keys = Votes({}, {}, set(), {}, {}, {}), {image["key"] for image in test_images(test)}
     entries = [entry for entry in vote_lines(test["id"], voter) if keys.issuperset(entry["pair"])]
     for entry in entries:
         pair = frozenset(entry["pair"])
@@ -657,6 +706,9 @@ def load_votes(test, voter=USER):
     said = remarks.remarks_of(voter) if remarks.is_human(voter) else remarks.in_votes(entries)
     for key in keys & said.keys():
         votes.marks[key], votes.notes[key] = said[key].get("marks", []), said[key].get("note", "")
+        if (stars := said[key].get("stars")) is not None:
+            votes.stars[key] = stars
+            (votes.unusable.discard if stars else votes.unusable.add)(key)
     return votes
 
 
@@ -686,7 +738,7 @@ def question(test_id, alias=""):
     heat, place, pair, left = duel
     prompt, votes = heat["prompt"], load_votes(test, voter)
     return {"pair": pair, "known_marks": remarks.marks_of(test), "marks": {key: votes.marks.get(key, []) for key in pair},
-            "notes": {key: votes.notes.get(key, "") for key in pair}, "place": place, "left": left, "waiting": waiting, "name": prompt["name"], "repetition": repetition(test, heat), "focus": test["focus"],
+            "notes": {key: votes.notes.get(key, "") for key in pair}, "stars": {key: votes.stars.get(key) for key in pair}, "place": place, "left": left, "waiting": waiting, "name": prompt["name"], "repetition": repetition(test, heat), "focus": test["focus"],
             "text": "\n\n".join(filter(None, (prompt.get("story"), prompt.get("de")))) or llm.fill(prompt["text"], {"style": ""}).strip()}
 
 
@@ -716,13 +768,16 @@ def vote(test_id, data):
     alias, test = data.get("alias") or "", load_test(test_id)
     said = parse_remarks_on(test, data)
     store_vote(test, human_id(alias), entry)
+    if entry["answer"] == "unusable":
+        for key in pair:
+            said.setdefault(key, {})["stars"] = 0
     register(test, alias)
     remarks.save_remarks(human_id(alias), alias.strip() or NO_ALIAS, said)
     return question(test_id, alias)
 
 
 def parse_remarks_on(test, data):
-    """Marks and notes of a request, only about pictures of the test."""
+    """Marks, notes and stars of a request, only about pictures of the test."""
     said = remarks.parse_remarks(data)
     if not {image["key"] for image in test_images(test)}.issuperset(said):
         raise InputError("Dieses Bild gehört nicht zum Test.")
@@ -735,6 +790,19 @@ def remark(test_id, data):
     said = parse_remarks_on(test, data)
     register(test, alias)
     remarks.save_remarks(human_id(alias), alias.strip() or NO_ALIAS, said)
+    return {}
+
+
+def rate(data):
+    """Stars for any pictures, in a test or not: {"alias", "stars": {key: 0 to 5, null = none}}."""
+    alias, said = data.get("alias") or "", remarks.parse_remarks({"stars": data.get("stars")})
+    if not all(re.fullmatch(r"[0-9a-f]{24}", key) and is_cached(key) for key in said):
+        raise InputError("Dieses Bild gibt es nicht mehr.")
+    with LOCK:
+        for test in load_tests():
+            if any(image["key"] in said for image in test_images(test)):
+                register(test, alias)
+        remarks.save_remarks(human_id(alias), alias.strip() or NO_ALIAS, said)
     return {}
 
 
@@ -757,8 +825,8 @@ def adopt_old_remarks():
 
 
 def undo(test_id, data):
-    """Take back a person's last vote on pictures that still belong to the test."""
-    alias = data.get("alias") or ""
+    """Take back a person's last vote on pictures that still belong to the test, "unusable" together with its 0 stars."""
+    alias, pair = data.get("alias") or "", ()
     path, keys = votes_path(test_id, human_id(alias)), {image["key"] for image in test_images(load_test(test_id))}
     with LOCK:
         if os.path.exists(path):
@@ -766,6 +834,9 @@ def undo(test_id, data):
                 lines = file.readlines()
             last = max((i for i, line in enumerate(lines) if keys.issuperset(json.loads(line)["pair"])), default=None)
             write_file(path, "".join(line for i, line in enumerate(lines) if i != last).encode())
+            if last is not None and (entry := json.loads(lines[last]))["answer"] == "unusable":
+                pair = [key for key in entry["pair"] if remarks.remarks_of(human_id(alias)).get(key, {}).get("stars") == 0]
+    remarks.save_remarks(human_id(alias), alias.strip() or NO_ALIAS, {key: {"stars": None} for key in pair})
     return question(test_id, alias)
 
 
@@ -783,11 +854,13 @@ Voter = collections.namedtuple("Voter", "id name weight votes")  # somebody whos
 def pool(view):
     """The votes of several voters as one: the weighted majority decides about every pair and about unusable pictures."""
     ballots, touched, unusable = collections.defaultdict(collections.Counter), collections.Counter(), collections.Counter()
-    marks, notes = collections.defaultdict(list), collections.defaultdict(list)
+    marks, notes, stars = (collections.defaultdict(list) for _ in range(3))
     for voter in view:
         for pair, entry in voter.votes.lines.items():
             ballots[pair][entry["answer"]] += voter.weight
-        for key in {key for pair in voter.votes.lines for key in pair}:
+        for key, value in voter.votes.stars.items():
+            stars[key].append((value, voter.weight))
+        for key in {key for pair in voter.votes.lines for key in pair} | voter.votes.stars.keys():
             touched[key] += voter.weight
             unusable[key] += voter.weight * (key in voter.votes.unusable)
         for key, labels in voter.votes.marks.items():
@@ -796,7 +869,8 @@ def pool(view):
             if note:
                 notes[key].append(note if len(view) == 1 else f"{voter.name}: {note}")
     lines = {pair: {"pair": sorted(pair), "answer": majority(pair, ballot)} for pair, ballot in ballots.items()}
-    return Votes(lines, {}, {key for key, weight in unusable.items() if 2 * weight > touched[key]}, marks, {key: " / ".join(texts) for key, texts in notes.items()})
+    return Votes(lines, {}, {key for key, weight in unusable.items() if 2 * weight > touched[key]}, marks, {key: " / ".join(texts) for key, texts in notes.items()},
+                 {key: sum(value * weight for value, weight in given) / sum(weight for _, weight in given) for key, given in stars.items()})
 
 
 def majority(pair, ballot):
@@ -834,10 +908,10 @@ def heat_points(heat, view):
 
 
 def score_table(ready, view, votes, group):
-    """Points (places 1-3 = 3/2/1), first places, duels and unusable pictures per contestant, in total and for every
+    """Points (places 1-3 = 3/2/1), first places, duels, unusable pictures and mean stars per contestant, in total and for every
     group(heat), e.g. its motif. votes = pool(view)."""
     points, firsts, unusable, winners = collections.Counter(), collections.Counter(), collections.Counter(), decided(votes)
-    duels = collections.defaultdict(lambda: [0, 0, 0])  # won, tied, all
+    duels, stars = collections.defaultdict(lambda: [0, 0, 0]), collections.defaultdict(list)  # [won, tied, all], stars of every rated picture
     for heat in ready:
         names = {key: {image["name"] for image in images} for key, images in heat["entries"].items()}
         groups = (group(heat), None)  # None collects the total
@@ -848,15 +922,17 @@ def score_table(ready, view, votes, group):
                 firsts[row] += first
         for key in votes.unusable & names.keys():
             unusable.update(rows_of(key))
+        for row, key in ((row, key) for key in votes.stars.keys() & names.keys() for row in rows_of(key)):
+            stars[row].append(votes.stars[key])
         for pair in filter(names.keys().__ge__, votes.lines):
             for row, key in ((row, key) for key in pair for row in rows_of(key)):
                 duels[row][0] += winners.get(pair) == key
                 duels[row][1] += votes.lines[pair]["answer"] == "tie"
                 duels[row][2] += 1
     neat = lambda value: round(value, 1) if round(value, 1) % 1 else round(value)
-    rows = [{"group": row[0], "name": row[1], "points": neat(points[row]), "firsts": neat(firsts[row]), "won": won, "tied": tied, "duels": total, "unusable": unusable[row]}
-            for row, (won, tied, total) in duels.items()]
-    return sorted(rows, key=lambda row: (row["group"] is not None, row["group"] or "", -row["points"], -row["won"] / row["duels"], row["name"]))
+    rows = [{"group": row[0], "name": row[1], "points": neat(points[row]), "firsts": neat(firsts[row]), "won": won, "tied": tied, "duels": total, "unusable": unusable[row], "rated": len(stars[row]), "stars": round(statistics.mean(stars[row]), 1) if stars[row] else None}
+            for row in {**duels, **unusable, **stars} for won, tied, total in [duels[row]]]
+    return sorted(rows, key=lambda row: (row["group"] is not None, row["group"] or "", -row["points"], -row["won"] / max(row["duels"], 1), row["name"]))
 
 
 def win_range(won, lost):
@@ -956,14 +1032,14 @@ def direct_duels(ready, votes):
     return sorted(rows, key=lambda row: (row["what"], row["won"] / -(row["won"] + row["lost"]), row["better"]))
 
 
-def agreement(test, voters):
+def agreement(voters):
     """How often each voter decided like the people, on pairs both have seen. A person is compared with the other people."""
-    judges, rows = dict(judges_of(test)), []
+    rows = []
     for voter in voters:
-        theirs, people = decided(voter.votes), decided(pool([other for other in voters if other.id not in judges and other.id != voter.id]))
+        human, theirs, people = remarks.is_human(voter.id), decided(voter.votes), decided(pool([other for other in voters if remarks.is_human(other.id) and other.id != voter.id]))
         common = theirs.keys() & people.keys()
-        if voter.id in judges or common:
-            rows.append({"id": voter.id, "name": voter.name, "human": voter.id not in judges, "votes": len(voter.votes.lines), "sure": sum(entry.get("sure", True) for entry in voter.votes.lines.values()),
+        if not human or common:
+            rows.append({"id": voter.id, "name": voter.name, "human": human, "votes": len(voter.votes.lines), "sure": sum(entry.get("sure", True) for entry in voter.votes.lines.values()),
                          "common": len(common), "same": sum(theirs[pair] == people[pair] for pair in common)})
     return rows
 
@@ -974,7 +1050,7 @@ def repetition(test, heat):
     return [test["seeds"].index(heat["seed"]) + 1, len(test["seeds"])] if several else None
 
 
-def motif_result(test, heat, view, votes):
+def motif_result(test, heat, view, votes, voters):
     """Places of one heat with the texts, so that every decision can be followed."""
     points = heat_points(heat, view)
     placed = sorted(points, key=lambda key: (-points[key][0], -points[key][1]))[:len(PLACE_POINTS)]
@@ -982,7 +1058,7 @@ def motif_result(test, heat, view, votes):
     def card(key):
         image = heat["entries"][key][0]
         made = read_json(f"{DATA}/cache/{key}.json", {})
-        return {"key": key, "seconds": made.get("seconds"), "names": [i["name"] for i in heat["entries"][key]], "seed": image["seed"], "marks": votes.marks.get(key, []), "note": votes.notes.get(key, ""), "unusable": key in votes.unusable,
+        return {"key": key, "seconds": made.get("seconds"), "names": [i["name"] for i in heat["entries"][key]], "seed": image["seed"], "redone": image.get("redone", 0), "marks": votes.marks.get(key, []), "note": votes.notes.get(key, ""), "unusable": key in votes.unusable, "stars": {voter.name: voter.votes.stars[key] for voter in voters if key in voter.votes.stars},
                 "request": build_request(image["model"], image["text"], image["prompt"]["shape"], image["seed"])}
 
     reasons = [{"pair": entry["pair"], "answer": entry["answer"], "by": voter.name, "text": entry.get("reason") or entry.get("note")}
@@ -1005,27 +1081,27 @@ def parse_weights(text):
     return people, single
 
 
-def choose_view(test, wanted):
+def choose_view(voters, wanted):
     """Whose votes count: @humans, @judges or @all, each with optional weights (see parse_weights), or the id of one voter."""
-    judges = dict(judges_of(test))
-    voters = [Voter(voter, name, 1, load_votes(test, voter)) for voter, name in voters_of(test)]
     if match := re.fullmatch(r"@(all|humans|judges)(?::(.*))?", wanted):
         people, single = parse_weights(match[2])
-        weighted = [voter._replace(weight=single.get(voter.id, 1 if voter.id in judges else people)) for voter in voters if match[1] == "all" or (voter.id in judges) == (match[1] == "judges")]
-        return voters, [voter for voter in weighted if voter.weight]
+        weighted = [voter._replace(weight=single.get(voter.id, people if remarks.is_human(voter.id) else 1)) for voter in voters if match[1] == "all" or remarks.is_human(voter.id) == (match[1] == "humans")]
+        return [voter for voter in weighted if voter.weight]
     wanted = USER if wanted == "user" else wanted  # an empty id cannot be part of an address
-    if wanted not in dict(voters_of(test)):
-        raise InputError("Diesen Bewerter gibt es im Test nicht.")
-    return voters, [voter for voter in voters if voter.id == wanted]
+    if wanted not in {voter.id for voter in voters}:
+        raise InputError("Diesen Bewerter gibt es nicht.")
+    return [voter for voter in voters if voter.id == wanted]
 
 
 def result(test_id, wanted=None):
     """Everything about the votes of a view, see choose_view; shows the names."""
     test, wanted = load_test(test_id), wanted if wanted is not None else "@humans"
-    voters, view = choose_view(test, wanted)
+    voters = [Voter(voter, name, 1, load_votes(test, voter)) for voter, name in voters_of(test)]
+    view = choose_view(voters, wanted)
     ready = [heat for heat in heats(test) if len(heat["entries"]) > 1]
     judges, votes = dict(judges_of(test)), pool(view)
-    motifs = [motif_result(test, heat, view, votes) for heat in ready]
-    return {"id": test_id, "name": test["name"], "focus": test["focus"], "view": wanted, "voters": [{"id": v.id, "name": v.name, "human": v.id not in judges, "votes": len(v.votes.lines)} for v in voters], "rows": score_table(ready, view, votes, lambda heat: heat["prompt"]["name"]), "interplay": interplay(test, ready, view, votes), "statistics": statistics_of(test, ready, view, votes),
-            "direct": direct_duels(ready, votes), "faults": fault_table(ready, votes), "agreement": agreement(test, voters), "motifs": motifs, "failures": failures(test), "open": sum(m["open"] for m in motifs),
+    motifs = [motif_result(test, heat, view, votes, voters) for heat in ready]
+    redone_pictures = collections.Counter(name for image in test_images(test) for name in [image["name"]] * image.get("redone", 0))
+    return {"id": test_id, "name": test["name"], "state": test["state"], "redone": redone_pictures, "focus": test["focus"], "view": wanted, "voters": [{"id": v.id, "name": v.name, "human": v.id not in judges, "votes": len(v.votes.lines)} for v in voters], "rows": score_table(ready, view, votes, lambda heat: heat["prompt"]["name"]), "interplay": interplay(test, ready, view, votes), "statistics": statistics_of(test, ready, view, votes),
+            "direct": direct_duels(ready, votes), "faults": fault_table(ready, votes), "agreement": agreement(voters), "motifs": motifs, "failures": failures(test), "open": sum(m["open"] for m in motifs),
             "waiting": comparable(test) - len(ready)}

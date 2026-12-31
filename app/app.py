@@ -20,7 +20,9 @@ import llm
 import pictures
 import presets
 import remarks
+import selection
 import testing
+import totals
 import transfer
 import workers
 from llm import fill, json_answer, list_models
@@ -58,18 +60,23 @@ POST_ROUTES = [
     (r"/api/cache/search", pictures.search),
     (r"/api/cache/delete", pictures.delete),
     (r"/api/cache/delete-texts", pictures.delete_texts),
-    (r"/api/plan", testing.plan),
-    (r"/api/tests", testing.create_test),
+    (r"/api/selection", selection.describe),
+    (r"/api/statistics", totals.totals),
+    (r"/api/plan", lambda data: selection.plan(data) if "pictures" in data else testing.plan(data)),
+    (r"/api/tests", lambda data: selection.create(data) if "pictures" in data else testing.create_test(data)),
     (r"/api/tests/([^/]+)/update", testing.update_test_from),
     (r"/api/tests/([^/]+)/refresh", lambda test_id, _: testing.refresh_test(test_id)),
     (r"/api/tests/([^/]+)/restart", lambda test_id, _: testing.restart_test(test_id)),
     (r"/api/tests/([^/]+)/reset", testing.reset_votes),
     (r"/api/tests/([^/]+)/judges", testing.set_judges),
     (r"/api/claim", testing.claim_votes),
+    (r"/api/stars", testing.rate),
     (r"/api/tests/([^/]+)/vote", testing.vote),
     (r"/api/tests/([^/]+)/undo", testing.undo),
     (r"/api/tests/([^/]+)/remark", testing.remark),
     (r"/api/tests/([^/]+)/marks", testing.add_mark),
+    (r"/api/tests/([^/]+)/redo", testing.redo_picture),
+    (r"/api/tests/([^/]+)/finish", lambda test_id, _: testing.set_state(test_id, "finished")),
     (r"/api/tests/([^/]+)/pause", lambda test_id, _: testing.set_state(test_id, "paused")),
     (r"/api/tests/([^/]+)/resume", lambda test_id, _: testing.set_state(test_id, "running")),
     (r"/api/tests/([^/]+)/delete", lambda test_id, _: testing.delete_test(test_id)),
@@ -191,14 +198,14 @@ def check_ranking():
 def check_pool():
     """Weights decide who prevails; a single voter keeps the plain result."""
     line = lambda answer: {frozenset("ab"): {"pair": ["a", "b"], "answer": answer}}
-    voter = lambda name, weight, answer: testing.Voter(name, name, weight, testing.Votes(line(answer), {frozenset("ab"): answer}, set(), {}, {"a": name}))
+    voter = lambda name, weight, answer: testing.Voter(name, name, weight, testing.Votes(line(answer), {frozenset("ab"): answer}, set(), {}, {"a": name}, {}))
     answer = lambda *voters: testing.pool(voters).lines[frozenset("ab")]["answer"]
     human, model, other = voter("h", 1, "a"), voter("m", 1, "b"), voter("n", 1, "b")
     assert (answer(human), answer(human, model), answer(human, model, other), answer(human._replace(weight=3), model, other)) == ("a", "tie", "b", "a")
     assert testing.pool([human, model]).notes["a"] == "h: h / m: m" and testing.pool([human]).notes["a"] == "h"
     heat = {"entries": {"a": [], "b": []}}
     assert testing.heat_points(heat, [human]) == {"a": [3, 1], "b": [2, 0]} and testing.heat_points(heat, [human._replace(weight=3), model]) == {"a": [2.75, 0.75], "b": [2.25, 0.25]}
-    tied = testing.Voter("t", "t", 1, testing.Votes(line("tie"), {frozenset("ab"): "a"}, set(), {}, {}))
+    tied = testing.Voter("t", "t", 1, testing.Votes(line("tie"), {frozenset("ab"): "a"}, set(), {}, {}, {}))
     assert testing.heat_points(heat, [tied]) == {"a": [2.5, 0.5], "b": [2.5, 0.5]}
     assert testing.parse_weights("2,scene=1.5,craft=0") == (2, {"scene": 1.5, "craft": 0}) and testing.parse_weights(None) == (1, {})
     assert testing.human_id(" Anna ") == testing.human_id("anna") != testing.human_id("Ben") and testing.human_id("") == testing.USER
@@ -243,6 +250,12 @@ def check_against():
             "against": {"id": "x", "name": "X", "seeds": [5, 6, 7], "pictures": older}}
     for focus in ("models", ""):
         assert [sorted(image["name"] for images in heat["entries"].values() for image in images) for heat in testing.heats({**test, "focus": focus}, only_ready=False)] == [["M", "alt: Old"]] * 2
+    # a picture painted again keeps its place, also after a second time and in the older test
+    first = testing.image_key(model, "cat", "wide", 1, recipe)
+    second = testing.image_key(model, "cat", "wide", 8, recipe)
+    again = {**test, "redo": {first: 8, second: 9, "old5": 10}}
+    assert [(image["seed"], image["slot"], image.get("redone", 0)) for image in testing.test_images(again)] == [(9, 1, 2), (2, 2, 0), (10, 1, 1), (6, 2, 0)]
+    assert [len(heat["entries"]) for heat in testing.heats(again, only_ready=False)] == [2, 2]
     assert testing.same_motif({"id": "sent-0", "text": "a"}, {"id": "own-1", "text": "a"}) and not testing.same_motif({"id": "sent-0", "text": "a"}, {"id": "sent-0", "text": "b"})
 
 
@@ -264,7 +277,7 @@ def check_answers():
 def check_judges():
     """Marks and notes are asked for once, whatever the instruction says itself."""
     assert "{marks}" in llm.judge_template({"template": "{task}"}, ["Own"]) and "note_A" in llm.judge_template({"template": "{task}"}, [])
-    assert llm.judge_template({"template": "{marks} note_A"}, ["Own"]) == "{marks} note_A" and "{marks}" not in llm.judge_template({"template": "{task}"}, [])
+    assert llm.judge_template({"template": "{marks} note_A stars_A"}, ["Own"]) == "{marks} note_A stars_A" and "{marks}" not in llm.judge_template({"template": "{task}"}, [])
 
 
 def check_choices():
@@ -278,12 +291,39 @@ def check_choices():
     assert not llm.drops_view(writer, chosen) and not llm.drops_view({"template": "{story}"}, story) and llm.drops_view({"template": "{style}"}, chosen)
 
 
+def check_selection():
+    """Chosen pictures meet by motif; several of one contestant one after the other, or each other if there is no other contestant."""
+    make = lambda name, motif, story, seed=1: {"name": name, "seed": seed, "prompt": {"id": motif, "name": motif, "de": "", "story": story}}
+    chosen = selection.form_rounds([make("A", "m", "x", 2), make("A", "m", "x"), make("B", "m", "x"), make("A", "n", "x"), make("A", "n", "y")])
+    assert [picture["slot"] for picture in chosen] == [2, 1, 1, 1, 1]
+    assert [picture["prompt"].get("story") for picture in chosen] == ["x", "x", "x", None, None] and chosen[3]["prompt"]["de"] == "n"
+    request = testing.build_request({"base": "b", "lora": [], "prefix": "p ", "scale": 1.5, "steps": 4, "cfg": 2}, "cat", "tall", 7)
+    model, shape = selection.model_of({"request": request})
+    assert testing.build_request(model, request["prompt"], shape, 7) == request
+
+
+def check_totals():
+    """A duel counts only for the one thing that differs; strong opponents make a win worth more."""
+    base = {"base": "k", "model": "k1", "llm": "a", "extra": "", "instruction": "i", "look": "", "view": "", "variant": None, "scene": "s", "text": "one"}
+    votes = testing.Votes({frozenset(pair): {"answer": pair[0]} for pair in ("ab", "ac", "ad", "ae")}, {}, set(), {}, {}, {"c": 0, "d": 4})
+    made = {"a": base, "b": {**base, "llm": "b", "text": "two"}, "c": {**base, "llm": "b", "instruction": "j", "text": "three"}, "d": {**base, "model": "k2"}, "e": {**base, "base": "m", "model": "m1", "llm": "b"}}
+    table = lambda kind, trait: totals.kind_table(kind, votes, made, {found[trait]: found[trait] for found in made.values()}, {key: {"painting": 2, "writing": None} for key in made}, dict.fromkeys(made, "T"))
+    assert [(row["name"], row["won"], row["lost"]) for row in table("llms", "llm")["rows"]] == [("a", 1, 0), ("b", 0, 1)]
+    assert [table(kind, trait)["duels"] for kind, trait in (("bases", "base"), ("models", "model"), ("writers", "instruction"))] == [1, 2, 0]
+    assert [(row["name"], row["stars"], row["rated"]) for row in table("models", "model")["rows"]] == [("k1", 0, 1), ("k2", 4, 1), ("m1", None, 0)]
+    power = totals.strengths([("a", "b", 1)] * 6 + [("b", "c", 1)] * 6 + [("d", "c", 1)] * 6)
+    assert power["a"][0] > power["b"][0] > power["c"][0] and power["a"][0] > power["d"][0] and abs(totals.strengths([("a", "b", 0.5)])["a"][0]) < 1e-6
+    assert totals.display_names([("1", "New"), ("2", "New"), ("1", "Now"), ("1", "Now"), ("3", None)]) == {"1": "Now", "2": "New", "3": "3"} and totals.display_names([("1", "N"), ("2", "N")]) == {"1": "N (1. Fassung)", "2": "N (2. Fassung)"}
+
+
 def check_search():
     """The search of the picture page combines words, state, model and age."""
     row = {"key": "a", "state": "unused", "tests": [], "bytes": 1, "model": "MOSS", "prompt": "Boat", "created": "2020-01-01 10:00"}
     rows = [row, {**row, "key": "b", "state": "test", "tests": ["Sea"], "created": "2999-01-01 10:00"}]
     keys = lambda **data: [found["key"] for found in pictures.chosen(rows, data)]
     assert keys(older_days=30) == ["a"] and keys(text="moss sea") == [] and keys(text="moss boat", state="unused") == ["a"] and keys(model="Krea") == []
+    rows[:] = [{**row, "stars": 0}, {**row, "key": "b"}]
+    assert (keys(stars="0"), keys(stars="none"), keys(stars="1")) == (["a"], ["b"], [])
 
 
 def check_remarks():
@@ -294,6 +334,10 @@ def check_remarks():
     assert people[""]["pictures"] == {"a": {"marks": ["Blur"], "note": "n"}, "b": {"marks": ["Dark"], "note": ""}}
     remarks.merge(people, "", "x", {"a": {"marks": []}, "b": {"marks": []}})
     assert people[""]["pictures"] == {"a": {"marks": [], "note": "n"}}
+    remarks.merge(people, "", "x", {"a": {"stars": 0}, "b": {"stars": 4}})
+    remarks.merge(people, "", "x", {"a": {"stars": 5}, "b": {"stars": 5}}, fill=True)
+    assert people[""]["pictures"] == {"a": {"marks": [], "note": "n", "stars": 0}, "b": {"marks": [], "note": "", "stars": 4}}
+    assert remarks.in_votes([{"stars": {"a": 2}}, {"stars": {"a": 3}}]) == {"a": {"stars": 2.5}} and [llm.stars_in(value) for value in (0, "4", 3.0, "5.0", 6, True, None, "x", [2])] == [0, 4, 3, 5, None, None, None, None, None]
     assert remarks.in_votes([{"marks": {"a": ["Person fehlt", "Own"]}}, {"notes": {"a": "x"}}]) == {"a": {"marks": ["Missing person", "Own"], "note": "x"}}
     assert remarks.marks_of({"default_marks": [], "marks": ["Own"]}) == ["Own"] and remarks.marks_of({})[0] == "Extra person"
     assert remarks.is_human("") and remarks.is_human(testing.human_id("Ann")) and not remarks.is_human("scene")
@@ -309,6 +353,6 @@ def main():
 
 if __name__ == "__main__":
     if "--check" in sys.argv:
-        check_ranking(), check_pool(), check_keys(), check_against(), check_answers(), check_choices(), check_judges(), check_search(), check_remarks(), print("ok")
+        check_ranking(), check_pool(), check_keys(), check_against(), check_answers(), check_choices(), check_judges(), check_search(), check_selection(), check_totals(), check_remarks(), print("ok")
     else:
         main()

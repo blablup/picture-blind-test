@@ -4,22 +4,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Blindtest Bilder</title>
 <style>
-:root { color-scheme: dark; --bg: #17181b; --panel: #212327; --line: #3a3d44; --text: #e4e4e6; --dim: #a3a6ad; --accent: #7cc4ff; --bad: #ff9a8a; }
+:root { color-scheme: dark; --bg: #17181b; --panel: #212327; --line: #3a3d44; --text: #e4e4e6; --dim: #a3a6ad; --accent: #7cc4ff; --bad: #ff9a8a; --mark: #338ced; --track: #33373e; }
 * { box-sizing: border-box }
 body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, sans-serif }
-nav { display: flex; gap: 20px; align-items: center; padding: 10px 20px; background: var(--panel); border-bottom: 1px solid var(--line) }
+nav { display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: center; padding: 10px 20px; background: var(--panel); border-bottom: 1px solid var(--line) }
 nav a, a { color: var(--accent) } nav b { margin-right: 10px }
 main { padding: 16px 20px 40px; max-width: 1700px; margin: auto }
 h1 { font-size: 21px; margin: 4px 0 12px } h2 { font-size: 17px; margin: 18px 0 6px } p { margin: 6px 0 }
 .dim { color: var(--dim) } .bad { color: var(--bad) }
-.step { padding: 14px 18px; margin-bottom: 14px; background: var(--panel); border-radius: 8px } .step > h2 { margin-top: 0 } .step form.own { background: var(--bg) }
+.step { padding: 14px 18px; margin-bottom: 14px; background: var(--panel); border-radius: 8px } .step > h2:first-child { margin-top: 0 } .step form.own { background: var(--bg) }
 .step.tested { border-left: 4px solid var(--accent) }
 .foci { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px }
 .focus { text-align: left; padding: 10px 14px; background: var(--bg) } .focus b { display: block } .focus[aria-pressed=true] { border-color: var(--accent); background: #1d3344 }
 .badge { font-size: 13px; padding: 2px 9px; margin-left: 8px; border: 1px solid var(--accent); border-radius: 10px; color: var(--accent); font-weight: normal; white-space: nowrap }
 details.kind { border-top: 1px solid var(--line); padding: 6px 0 } summary { cursor: pointer } details.kind .items { margin: 6px 0 4px 18px }
 .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px } .gallery img { width: 100%; height: 200px; object-fit: contain; background: #000; border-radius: 4px; display: block } .gallery .card { font-size: 14px; overflow-wrap: anywhere; padding: 6px; border: 2px solid transparent; border-radius: 6px } .gallery .picked { border-color: var(--accent); background: #1d3344 }
-.thumb { display: block; width: 100%; padding: 0; margin-bottom: 4px; cursor: zoom-in }
+.gallery input:not([type=checkbox]) { width: 100% } .thumb { display: block; width: 100%; padding: 0; margin-bottom: 4px; cursor: zoom-in }
 #viewer { width: 96vw; height: 94vh; max-width: none; max-height: none; padding: 0; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 8px } #viewer::backdrop { background: #000b }
 .view { display: grid; grid-template-columns: minmax(0, 1fr) 420px; height: 100% } .stage { min-height: 0; background: #000; cursor: zoom-in } .stage:fullscreen { cursor: zoom-out } .stage img { width: 100%; height: 100%; object-fit: contain; display: block }
 .side { display: flex; flex-direction: column; min-height: 0 } .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line) } .facts { overflow: auto; padding: 0 16px 16px; font-size: 14px; overflow-wrap: anywhere }
@@ -42,11 +42,21 @@ progress { width: 100%; height: 8px; accent-color: var(--accent) }
 .pair { display: flex; gap: 14px; justify-content: center } .pair > div { flex: 0 1 auto; min-width: 0 } .pair .picture { background: none; border: 4px solid var(--line); padding: 0 }
 .pair .picture:hover, .pair .picture:focus-visible { border-color: var(--accent) } .pair img { display: block; max-width: 100%; max-height: 62vh }
 .chips { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; margin-top: 6px } .chip { font-size: 13px; padding: 2px 8px } .chip.on { background: #7a3328; border-color: var(--bad) }
+.stars { display: inline-flex; gap: 2px; align-items: center } .stars button { padding: 0 5px; border-color: transparent; background: none; font-size: 24px; line-height: 1.3; color: var(--dim) } .stars button.on { color: #fbb315 } .stars .zero { font-size: 14px; border-color: var(--line) } .stars .zero.on { color: var(--text); background: #7a3328; border-color: var(--bad) }
 .note { width: 100%; margin-top: 8px } .vote { text-align: center } .task { max-width: 1100px; margin: 6px auto; max-height: 7.5em; overflow: auto; white-space: pre-line }
-table { border-collapse: collapse } th, td { text-align: left; padding: 5px 18px 5px 0; border-top: 1px solid var(--line) } .scroll { overflow-x: auto; margin-bottom: 14px }
+table { border-collapse: collapse } th, td { text-align: left; padding: 6px 18px 6px 0; border-top: 1px solid var(--line) } .scroll { overflow-x: auto; margin-bottom: 14px }
+th { color: var(--dim); font-size: 14px; font-weight: 600; vertical-align: bottom; border-top: 0 } tr:hover > td { background: #ffffff08 } .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap }
+.meter { display: inline-block; vertical-align: middle; width: 150px; height: 10px; border-radius: 0 4px 4px 0; background: var(--track) } .meter > i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--mark) }
+.range { display: inline-block; position: relative; vertical-align: middle; width: 260px; height: 18px } .range > * { position: absolute; top: 50%; transform: translateY(-50%) }
+.range > .axis { left: 0; right: 0; height: 1px; background: var(--line) } .range > .half { left: 50%; height: 100%; border-left: 1.5px dashed var(--dim) } .range > .span { height: 4px; border-radius: 2px; background: var(--mark); opacity: .55 }
+.range > .dot { width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--mark); box-shadow: 0 0 0 2px var(--panel) } .few { opacity: .6 }
+.ticks { display: grid; grid-template-columns: 1fr auto 1fr; width: 260px; font-weight: normal } .ticks > :last-child { text-align: right } .duel { display: inline-flex; gap: 2px; vertical-align: middle; width: 150px; height: 10px } .duel > i { background: var(--track) } .duel > i:first-child { background: var(--mark) }
+.heat { text-align: right; padding: 6px 12px; border: 2px solid var(--panel); font-variant-numeric: tabular-nums }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 14px } .tile { padding: 12px 16px; background: var(--panel); border-radius: 8px; overflow-wrap: anywhere } a.tile { color: inherit; text-decoration: none; border-left: 4px solid var(--mark) } a.tile:hover { background: #2b2e34 }
+.tile b { display: block; font-size: 24px; line-height: 1.25; font-weight: 600 } a.tile b { font-size: 19px }
 .places { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px } .small-text { font-size: 14px; white-space: pre-wrap } .item > span { flex: 0 1 auto } .places img { width: 100%; display: block; border-radius: 4px }
 </style>
-<nav><b>Blindtest Bilder</b><a href="#new">Neuer Test</a><a href="#tests">Tests</a><a href="#cache">Bilder</a><a href="#llm">Sprachmodelle</a><button id="who" class="small" style="margin-left:auto" title="Unter diesem Namen werden deine Bewertungen gespeichert."></button></nav>
+<nav><b>Blindtest Bilder</b><a href="#new">Neuer Test</a><a href="#tests">Tests</a><a href="#stats">Statistik</a><a href="#cache">Bilder</a><a href="#own" id="own-link" hidden></a><a href="#llm">Sprachmodelle</a><button id="who" class="small" style="margin-left:auto" title="Unter diesem Namen werden deine Bewertungen gespeichert."></button></nav>
 <main id="main"></main>
 <script>
 "use strict";
@@ -426,13 +436,14 @@ const WAITING = {
 let currentTests = null; // the last answer of the server
 const openCards = new Set(); // the page is redrawn every few seconds
 
+const OWN = "Eigene Auswahl"; // tests made of chosen pictures
 /** What a test is about; also for tests without a focus. */
-const badge = (focus) => h("span", { className: "badge" }, focus ? "Vergleich: " + library.foci.find((f) => f.id === focus).name : "Alles gegen alles");
+const badge = (focus) => h("span", { className: "badge" }, focus === "own" ? OWN : focus ? "Vergleich: " + library.foci.find((f) => f.id === focus).name : "Alles gegen alles");
 /** Contestants and what is the same for all of them. */
 function testFacts(test) {
   const labels = { models: "Bildmodell", looks: "Stil", views: "Perspektive", writers: "Aufbereitung", llms: "Sprachmodell" };
   const fixed = Object.entries(labels).filter(([kind]) => kind !== test.focus && test[kind].length).map(([kind, label]) => `${label}: ${test[kind].join(", ")}`);
-  return [(test.focus || test.against) && h("p", {}, "Kandidaten: ", test.contestants.join(", ")), test.against && h("p", {}, `Tritt gegen Bilder aus „${test.against}“ an.`), h("p", { className: "dim" }, [...fixed, `vom ${createdOn(test)}`, `${test.prompts} ${test.prompts === 1 ? "Motiv" : "Motive"}, ${test.seeds.length} ${test.seeds.length === 1 ? "Durchgang" : "Wiederholungen (Seeds " + test.seeds.join(", ") + ")"}`].join(" · "))];
+  return [(test.focus || test.against) && h("p", {}, "Kandidaten: ", test.contestants.join(", ")), test.against && h("p", {}, `Tritt gegen Bilder aus „${test.against}“ an.`), h("p", { className: "dim" }, [...fixed, `vom ${createdOn(test)}`, `${test.prompts} ${test.prompts === 1 ? "Motiv" : "Motive"}`, test.focus === "own" ? `${test.total} ausgewählte Bilder` : `${test.seeds.length} ${test.seeds.length === 1 ? "Durchgang" : "Wiederholungen (Seeds " + test.seeds.join(", ") + ")"}`].join(" · "))];
 }
 
 const HINTS = [[/DeviceLost/, "Die Grafikkarte hat sich verabschiedet: den Bilddienst neu starten, dann „Fortsetzen“."], [/memory|alloc/i, "Wahrscheinlich ist der Grafikspeicher voll: andere Programme schließen, dann „Fortsetzen“."],
@@ -447,8 +458,8 @@ function testProgress(test, status) {
   const doing = Object.entries(status.busy).filter(([, id]) => id === test.id).map(([name]) => status.doing[name]);
   const others = !doing.length && Object.keys(status.busy).length > 0;
   let state = test.failed ? `${test.failed} nicht erzeugt` : "alle Bilder fertig";
-  if (test.open) state = test.state === "paused" ? (test.failed ? "angehalten wegen Fehlern" : "angehalten, weiter mit „Fortsetzen“") : doing.length ? `noch etwa ${minutes(test.seconds)}` : others ? "wartet, bis ein anderer Test fertig ist" : "wartet";
-  return [h("progress", { max: test.total, value: done }), h("p", {}, `${done} von ${test.total} Bildern, ${state}`), doing.map((text) => h("p", { className: "dim" }, "Gerade: " + text)),
+  if (test.open) state = test.state === "finished" ? "der Rest wird nicht mehr gemalt" : test.state === "paused" ? (test.failed ? "angehalten wegen Fehlern" : "angehalten, weiter mit „Fortsetzen“") : doing.length ? `noch etwa ${minutes(test.seconds)}` : others ? "wartet, bis ein anderer Test fertig ist" : "wartet";
+  return [test.state === "finished" && h("p", {}, h("b", {}, "Abgeschlossen")), h("progress", { max: test.total, value: done }), h("p", {}, `${done} von ${test.total} Bildern, ${state}`), doing.map((text) => h("p", { className: "dim" }, "Gerade: " + text)),
     test.open > 0 && test.waiting > 0 && h("p", { className: "dim" }, `Eine Runde lässt sich erst bewerten, wenn alle ihre Kandidaten fertig sind (noch offen: ${test.waiting}). Gemalt wird Modell für Modell, deshalb werden die ersten Runden spät fertig.`),
     waiting.map(([name, tests]) => h("p", { className: "bad" }, WAITING[name](tests[test.id]))), failureList(test.failures)];
 }
@@ -463,6 +474,26 @@ const voteAgain = (id) => button("Neu bewerten", async () => {
   await api(`tests/${id}/reset`, { alias: alias || "" });
   if (location.hash === "#vote/" + id) await route(); else location.hash = "#vote/" + id;
 });
+
+// Keys of pictures put aside for a test of one's own; survives a reload.
+const basket = new Set(JSON.parse(readSetting("basket") || "[]"));
+function showBasket() { const link = document.getElementById("own-link"); link.textContent = `Eigener Test (${basket.size})`; link.hidden = !basket.size; }
+function changeBasket(change) { change(); writeSetting("basket", JSON.stringify([...basket])); showBasket(); }
+/** Put one picture aside or take it back. */
+function keep(key) {
+  const text = () => basket.has(key) ? "Vorgemerkt ✓" : "Für eigenen Test vormerken";
+  const node = button(text(), () => { changeBasket(() => basket[basket.has(key) ? "delete" : "add"](key)); node.textContent = text(); }, "small");
+  return node;
+}
+
+/** The test counts as finished, however much is still open. "Wieder öffnen" takes it back. */
+const finish = (id, after) => button("Abschließen", async () => { await api(`tests/${id}/finish`, {}); await after(); });
+/** Paint one picture again because something went wrong; done() shows the page anew. */
+const redo = (id, key, done) => button("Neu malen", async () => {
+  if (!confirm("Dieses Bild mit demselben Prompt und neuem Seed neu malen? Bewertungen des alten Bildes zählen in diesem Test nicht mehr, auch die der anderen.")) return;
+  await api(`tests/${id}/redo`, { picture: key });
+  await done();
+}, "small");
 
 /** Give a test other judge models, also long after it was finished. */
 async function showJudges(id, chosen) {
@@ -484,23 +515,23 @@ function testCard(test, status) {
   const remove = async () => { if (confirm(`Test „${test.name}“ mit allen Bewertungen löschen? Die Bilder bleiben im Cache.`)) await act("delete")(); };
   const reset = async () => { if (confirm(`Alle Bewertungen von „${test.name}“ löschen, auch die der Modelle? Die Bilder bleiben, die Modelle bewerten sofort neu.`)) await act("reset")(); };
   const restart = async () => { if (confirm(`„${test.name}“ neu starten? Alle Texte und Bilder werden mit neuen Seeds neu erzeugt, die Bewertungen gelöscht. Die bisherigen Bilder bleiben im Cache.`)) await act("restart")(); };
-  const mine = mineOf(test), judges = test.voters.filter((v) => !v.human), working = (test.open > 0 || judges.some((v) => !v.error && v.left)) && test.state === "running";
+  const own = test.focus === "own", mine = mineOf(test), judges = test.voters.filter((v) => !v.human), working = (test.open > 0 || judges.some((v) => !v.error && v.left)) && test.state === "running";
   const copy = async () => { await startEdit(test.id); Object.assign(choice, { edit: null, text_per_seed: false, name: `${choice.name} (Kopie)`.slice(0, 80) }); location.hash = "#new"; };
   return h("div", { className: "test" }, h("h2", { style: "margin-top:0" }, test.name, badge(test.focus)), testFacts(test),
     testProgress(test, status), !mine.votes && mine.left > 0 && h("p", {}, `${alias || "Du"}: noch nicht bewertet`), test.voters.filter((v) => v.votes || !v.human).map((v) => h("p", { className: v.error ? "bad" : "dim" }, `${v.name}: ${v.votes} Bewertungen, ` + (v.error ? `angehalten: ${v.error}` : v.left ? `mindestens ${v.left} offen` : test.waiting ? "weitere folgen mit den nächsten Bildern" : v.votes ? "fertig" : "nichts zu bewerten"))),
     test.changed.length > 0 && h("p", {}, `Seit dem Start geändert: ${test.changed.join(", ")}. Der Test nutzt noch die alte Fassung. `, button("Neue Fassung übernehmen", act("refresh"), "small")),
     h("p", {}, button(mine.left ? `Bewerten (${mine.left} offen)` : "Bewerten", () => { location.hash = "#vote/" + test.id; }, mine.left ? "main" : ""), button("Ergebnis (zeigt die Namen)", () => { location.hash = "#result/" + test.id; }, !mine.left && mine.votes ? "main" : ""), mine.votes > 0 && voteAgain(test.id),
-      button("Bewerter", () => { location.hash = "#judges/" + test.id; }), button("Test kopieren", copy), test.open < test.total && button("Neuer Test dagegen", async () => { await startAgainst(test.id); location.hash = "#new"; }),
-      working && button("Anhalten", act("pause")), (test.failed > 0 || test.state === "paused" || test.voters.some((v) => v.error)) && button("Fortsetzen", act("resume"))),
-    h("details", { open: openCards.has(test.id), ontoggle: (e) => openCards[e.target.open ? "add" : "delete"](test.id) }, h("summary", { className: "dim" }, "Neu starten, ändern, exportieren oder löschen"),
-      h("p", {}, button("Neu starten", restart), button("Bearbeiten", async () => { await startEdit(test.id); location.hash = "#new"; }), judges.some((v) => v.votes) && button("Auch die Modelle neu bewerten lassen", reset), button("Test löschen", remove)),
+      button("Bewerter", () => { location.hash = "#judges/" + test.id; }), !own && button("Test kopieren", copy), !own && test.open < test.total && button("Neuer Test dagegen", async () => { await startAgainst(test.id); location.hash = "#new"; }),
+      working && button("Anhalten", act("pause")), test.state === "finished" ? button("Wieder öffnen", act("resume")) : [(test.failed > 0 || test.state === "paused" || test.voters.some((v) => v.error)) && button("Fortsetzen", act("resume")), !isDone(test) && finish(test.id, showTests)]),
+    h("details", { open: openCards.has(test.id), ontoggle: (e) => openCards[e.target.open ? "add" : "delete"](test.id) }, h("summary", { className: "dim" }, own ? "Exportieren oder löschen" : "Neu starten, ändern, exportieren oder löschen"),
+      h("p", {}, !own && button("Neu starten", restart), !own && button("Bearbeiten", async () => { await startEdit(test.id); location.hash = "#new"; }), judges.some((v) => v.votes) && button("Auch die Modelle neu bewerten lassen", reset), button("Test löschen", remove)),
       h("p", {}, "Einstellungen, Seeds und Texte ", exportOption("results", "mit Ergebnissen"), exportOption("pictures", "mit Bildern"), button("Exportieren", () => download(test.id)))));
 }
 
 // What the list shows; survives switching between the pages.
 const wanted = { text: "", focus: "any", model: "", writer: "", done: false, open: false };
-/** Everything painted and judged by me and the models: nothing left to do here. */
-const isDone = (t) => !t.open && !t.failed && !t.waiting && mineOf(t).votes > 0 && !mineOf(t).left && t.voters.every((v) => v.human || (!v.left && !v.error));
+/** Declared finished, or everything painted and judged by me and the models: nothing left to do here. */
+const isDone = (t) => t.state === "finished" || !t.open && !t.failed && !t.waiting && mineOf(t).votes > 0 && !mineOf(t).left && t.voters.every((v) => v.human || (!v.left && !v.error));
 const createdOn = (test) => test.id.replace(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d).*/, "$3.$2.$1");
 const writerName = (label) => label.replace(/ \([^()]*\)$/, "");
 /** Every word of the search has to be somewhere in the test. */
@@ -517,7 +548,7 @@ function testFilters(status, redraw) {
   const reset = () => { Object.assign(wanted, { text: "", focus: "any", model: "", writer: "" }); return showTests(); };
   const panel = h("div", { className: "start", style: `position:static;margin:0 0 12px;${wanted.open ? "" : "display:none"}` },
     h("input", { type: "search", id: "search", value: wanted.text, placeholder: "Name, Motiv, Modell, Datum …", style: "flex:1;min-width:240px", oninput: (e) => { wanted.text = e.target.value.trim(); redraw(); } }),
-    select("focus", "Vergleich", [["any", "alle"], ...library.foci.map((f) => [f.id, f.name]), ["", "Alles gegen alles"]]),
+    select("focus", "Vergleich", [["any", "alle"], ...library.foci.map((f) => [f.id, f.name]), ["own", OWN], ["", "Alles gegen alles"]]),
     select("model", "Bildmodell", [["", "alle"], ...names((t) => t.models)]), select("writer", "Aufbereitung", [["", "alle"], ...names((t) => t.writers.map(writerName))]), button("Filter zurücksetzen", reset));
   const toggle = () => { wanted.open = !wanted.open; panel.style.display = wanted.open ? "" : "none"; if (wanted.open) panel.querySelector("#search").focus(); };
   return [h("p", {}, button("Suchen und filtern", toggle), " ", h("label", { style: "margin-left:14px" }, h("input", { type: "checkbox", id: "show-done", checked: wanted.done, onchange: (e) => { wanted.done = e.target.checked; redraw(); } }), " Abgeschlossene anzeigen")), panel];
@@ -581,11 +612,12 @@ async function showQuestion(id, q) {
     busy = true;
     try { await saving; await showQuestion(id, await api(`tests/${id}/${path}`, { ...body, alias: me })); } finally { busy = false; }
   });
+  const stars = { ...q.stars };
   const picked = Object.fromEntries((q.pair || []).map((key) => [key, new Set(q.marks[key])]));
-  /** Marks and notes belong to the picture: they are stored at once and stay, whatever happens to the vote. */
+  /** Stars, marks and notes belong to the picture: they are stored at once and stay, whatever happens to the vote. */
   const remember = (key) => {
     clearTimeout(typing[key]);
-    const said = { alias: me, marks: { [key]: [...picked[key]] }, notes: { [key]: notes[key].value } };
+    const said = { alias: me, marks: { [key]: [...picked[key]] }, notes: { [key]: notes[key].value }, stars: { [key]: stars[key] } };
     saving = saving.then(() => api(`tests/${id}/remark`, said)).catch((error) => alert(`Notiz nicht gespeichert: ${error.message}`));
     return saving;
   };
@@ -593,7 +625,7 @@ async function showQuestion(id, q) {
     oninput: () => { clearTimeout(typing[key]); typing[key] = setTimeout(() => remember(key), 600); } })]));
   const bothNote = h("input", { maxLength: 1000, placeholder: "Notiz zu diesem Vergleich (optional)", style: "width:min(380px,90%)", title: "Wird nur bei „Gleich gut“ und „Beide unbrauchbar“ gespeichert." });
   const answer = (value) => (event) => send("vote", { pair: q.pair, answer: value, note: ["tie", "unusable"].includes(value) ? bothNote.value : "", notes: Object.fromEntries(q.pair.map((key) => [key, notes[key].value])), marks: Object.fromEntries(q.pair.map((key) => [key, [...picked[key]]])) })(event);
-  const footer = h("p", {}, h("button", { onclick: send("undo", {}), id: "Backspace" }, "Letzte Wahl zurücknehmen (Rücktaste)"), " ", q.voted !== 0 && voteAgain(id), " ", h("a", { href: "#result/" + id }, "Ergebnis (zeigt die Namen)"));
+  const footer = h("p", {}, h("button", { onclick: send("undo", {}), id: "Backspace" }, "Letzte Wahl zurücknehmen (Rücktaste)"), " ", q.voted !== 0 && voteAgain(id), " ", finish(id, () => { location.hash = "#result/" + id; }), " ", h("a", { href: "#result/" + id }, "Ergebnis (zeigt die Namen)"));
   if (!q.pair) {
     const progress = await progressOf(id);
     const text = q.waiting ? "Im Moment gibt es nichts zu bewerten" : progress.length && !q.voted ? "Nichts zu bewerten" : `Alles bewertet, danke${alias ? ", " + alias : ""}!`;
@@ -615,7 +647,7 @@ async function showQuestion(id, q) {
     for (const key of q.pair) if (!q.marks[key].includes(label)) chips[key].append(chip(key, label));
   };
   const picture = (key, arrow) => h("div", {}, h("button", { className: "picture", id: arrow, onclick: answer(key) }, h("img", { src: "/img/" + key, alt: arrow === "ArrowLeft" ? "Linkes Bild" : "Rechtes Bild" })),
-    chips[key], notes[key]);
+    h("p", { title: "Freiwillig, unabhängig vom Vergleich. 0 = unbrauchbar: Das Bild tritt danach nicht mehr an." }, starPicker(stars[key], (value) => { stars[key] = value; return remember(key); })), chips[key], notes[key], h("p", {}, redo(id, key, route)));
   const [left, right] = q.pair;
   main.replaceChildren(h("div", { className: "vote" }, h("h1", {}, library.foci.find((f) => f.id === q.focus)?.question || "Welches Bild ist besser?"), h("p", { className: "dim" }, `${q.name}${repeated(q)} · Platz ${q.place} · noch mindestens ${q.left} Entscheidungen`), h("p", { className: "dim task" }, q.text),
     h("div", { className: "pair" }, picture(left, "ArrowLeft"), picture(right, "ArrowRight")),
@@ -630,10 +662,12 @@ addEventListener("keydown", (event) => {
 // --- result ------------------------------------------------------------------------
 
 /** One picture with everything needed to follow the decision. */
-const placeCard = (p, title) => h("div", { className: "card" }, h("a", { href: "/img/" + p.key, target: "_blank" }, h("img", { src: "/img/" + p.key, loading: "lazy", alt: "" })), `${title}${p.names.join(" = ")}, Seed ${p.seed}${p.seconds ? `, ${String(p.seconds).replace(".", ",")} s` : ""}`,
+const placeCard = (id, p, title) => h("div", { className: "card" }, h("a", { href: "/img/" + p.key, target: "_blank" }, h("img", { src: "/img/" + p.key, loading: "lazy", alt: "" })), `${title}${p.names.join(" = ")}, Seed ${p.seed}${p.redone ? `, ${p.redone} × neu gemalt` : ""}${p.seconds ? `, ${String(p.seconds).replace(".", ",")} s` : ""}`,
   (p.unusable || p.marks.length > 0) && h("div", { className: "bad" }, [p.unusable && "unbrauchbar", ...p.marks].filter(Boolean).join(", ")),
+  Object.keys(p.stars).length > 0 && h("div", {}, Object.entries(p.stars).map(([name, value]) => `${name} ${starText(Math.round(10 * value) / 10)}`).join(" · ")),
   p.note && h("div", { className: "dim" }, `Notiz: ${p.note}`),
-  h("details", {}, h("summary", { className: "dim" }, "Prompt und Auftrag"), h("p", { className: "small-text" }, p.request.prompt), h("pre", { className: "small-text" }, JSON.stringify({ ...p.request, prompt: undefined }, null, 1))));
+  h("div", {}, rateHere(p.key, Object.entries(p.stars).find(([name]) => isMe(name))?.[1])),
+  h("details", {}, h("summary", { className: "dim" }, "Prompt und Auftrag"), h("p", { className: "small-text" }, p.request.prompt), h("pre", { className: "small-text" }, JSON.stringify({ ...p.request, prompt: undefined }, null, 1))), redo(id, p.key, route), " ", keep(p.key));
 
 function verdict(r, nameOf) {
   const [a, b] = r.pair;
@@ -642,15 +676,45 @@ function verdict(r, nameOf) {
   return `${nameOf(r.answer)} vor ${nameOf(r.answer === a ? b : a)}`;
 }
 
-function motifSection(m) {
+function motifSection(id, m) {
   const all = [...m.places, ...m.others], nameOf = (key) => all.find((p) => p.key === key).names.join(" = ");
-  return h("section", {}, h("h2", {}, `${m.name}${repeated(m)}${m.open ? " (noch offen)" : ""}`), h("div", { className: "places" }, m.places.map((p, i) => placeCard(p, `${i + 1}. `))),
-    m.others.length > 0 && h("details", {}, h("summary", {}, `${m.others.length} weitere Bilder`), h("div", { className: "places" }, m.others.map((p) => placeCard(p, "")))),
+  return h("section", {}, h("h2", {}, `${m.name}${repeated(m)}${m.open ? " (noch offen)" : ""}`), h("div", { className: "places" }, m.places.map((p, i) => placeCard(id, p, `${i + 1}. `))),
+    m.others.length > 0 && h("details", {}, h("summary", {}, `${m.others.length} weitere Bilder`), h("div", { className: "places" }, m.others.map((p) => placeCard(id, p, "")))),
     m.reasons.length > 0 && h("details", {}, h("summary", {}, "Begründungen und Notizen"), h("ul", {}, m.reasons.map((r) => h("li", {}, `${r.by}: ${verdict(r, nameOf)}. ${r.text}`)))));
 }
 /** " · Wiederholung 1 von 2" if there are several. */
 const repeated = ({ repetition }) => repetition ? ` · Wiederholung ${repetition[0]} von ${repetition[1]}` : "";
-const table = (head, rows) => h("div", { className: "scroll" }, h("table", {}, h("tr", {}, head.map((t) => h("th", {}, t))), rows.map((row) => h("tr", {}, row.map((cell) => h("td", {}, String(cell)))))));
+const isNumber = (cell) => /^(–|[\d.,]+( %| s)?)$/.test(String(cell)), decimal = (value) => String(value).replace(".", ",");
+/** Cells are texts or elements; columns of numbers are aligned to the right. */
+const table = (head, rows) => {
+  const numeric = head.map((_, i) => rows.length > 0 && rows.every((row) => isNumber(row[i])) ? "num" : "");
+  return h("div", { className: "scroll" }, h("table", {}, h("tr", {}, head.map((t, i) => h("th", { className: numeric[i] }, t))), rows.map((row) => h("tr", {}, row.map((cell, i) => h("td", { className: numeric[i] }, cell instanceof Node ? cell : String(cell)))))));
+};
+/** A value as a bar from 0 to max. */
+const meter = (value, max, title = "") => h("span", { className: "meter", title }, h("i", { style: `width:${max ? 100 * value / max : 0}%` }));
+/** An estimate (dot) with the range it is in for certain (line), both in percent; the dashed line is 50 %. */
+const range = (value, [low, high], title) => h("span", { className: "range", title }, h("i", { className: "axis" }), h("i", { className: "half" }), h("i", { className: "span", style: `left:${low}%;width:${high - low}%` }), h("i", { className: "dot", style: `left:${value}%` }));
+const ticks = () => h("span", { className: "ticks" }, h("span", {}, "0 %"), h("span", {}, "50 %"), h("span", {}, "100 %"));
+const isMe = (name) => name.toLowerCase() === (alias || "ohne Alias").toLowerCase();
+/** Mean stars as text; 0 means unusable. */
+const starText = (value, count) => value === null || value === undefined ? "–" : `★ ${decimal(value)}${count === undefined ? "" : ` (${count})`}`;
+/** Choose 0 (unusable) to 5 stars; the chosen value once more takes it back. save(value or null) */
+function starPicker(value, save) {
+  const buttons = [0, 1, 2, 3, 4, 5].map((n) => h("button", { type: "button", className: n ? "" : "zero", title: n ? `${n} ${n === 1 ? "Stern" : "Sterne"}` : "0 Sterne: unbrauchbar", onclick: guarded(async () => { const wanted = value === n ? null : n; await save(wanted); value = wanted; paint(); }) }, n ? "★" : "0"));
+  const paint = () => buttons.forEach((node, n) => { node.classList.toggle("on", value !== null && (n ? n <= value : value === 0)); node.setAttribute("aria-label", node.title); node.setAttribute("aria-pressed", value === n); });
+  value ??= null; paint();
+  return h("span", { className: "stars" }, buttons);
+}
+/** The same for a picture outside the voting page: stored at once. */
+const rateHere = (key, value) => starPicker(value, (stars) => api("stars", { alias: alias || "", stars: { [key]: stars } }));
+/** Won against lost duels. */
+const duelBar = (won, lost) => h("span", { className: "duel", title: `${won} gewonnen, ${lost} verloren` }, h("i", { style: `flex:${won}` }), h("i", { style: `flex:${lost}` }));
+/** A table of numbers, the larger the stronger the colour. cell(row, column) -> [number, text] or null */
+function heatTable(corner, rows, columns, cell) {
+  const top = Math.max(...rows.flatMap((_, i) => columns.map((_, j) => cell(i, j)?.[0] ?? 0)));
+  return h("div", { className: "scroll" }, h("table", {}, h("tr", {}, h("th", {}, corner), columns.map((name) => h("th", { style: "text-align:right;padding:6px 12px" }, name))),
+    rows.map((name, i) => h("tr", {}, h("td", {}, name), columns.map((_, j) => { const c = cell(i, j); return h("td", { className: "heat", style: c && top ? `background:rgb(51 140 237 / ${Math.round(60 * c[0] / top)}%)` : "" }, c ? c[1] : "–"); })))));
+}
 const percent = (part, all) => all ? `${part} von ${all} (${Math.round(100 * part / all)} %)` : "–";
 
 /** The answer to the question of the test in one sentence. */
@@ -658,11 +722,11 @@ function headline(r) {
   const total = r.rows.filter((row) => !row.group), isOld = (row) => row.name.startsWith("alt: ");
   const against = total.some(isOld) && total.some((row) => !isOld(row)); // then the question is: is the new one better?
   const [first, second] = against ? [total.find(isOld), total.find((row) => !isOld(row))].sort((a, b) => total.indexOf(a) - total.indexOf(b)) : total;
-  if (!second) return null;
+  if (!second || !total.some((row) => row.duels)) return null;
   const duel = r.direct.find((d) => [d.better, d.worse].includes(first.name) && [d.better, d.worse].includes(second.name));
   const lead = first.points === second.points ? `Kein klarer Sieger: „${first.name}“ und „${second.name}“ liegen gleichauf.` : `Vorn liegt „${first.name}“ vor „${second.name}“.`;
   const proof = !duel ? "" : duel.clear ? ` Im direkten Vergleich ${duel.won} : ${duel.lost} für „${duel.better}“, das ist deutlich.` : ` Im direkten Vergleich ${duel.won} : ${duel.lost}${duel.won === duel.lost ? "" : ` für „${duel.better}“`}. Das kann noch Zufall sein, mehr Motive oder Wiederholungen geben Sicherheit.`;
-  return h("p", { className: "headline" }, (r.open || r.waiting ? "Zwischenstand: " : "") + lead + proof);
+  return h("p", { className: "headline" }, ((r.open || r.waiting) && r.state !== "finished" ? "Zwischenstand: " : "") + lead + proof);
 }
 
 const weighing = { mode: readSetting("weighing") || "split", weight: Number(readSetting("weight") ?? 1), models: JSON.parse(readSetting("modelWeights") || "{}") }; // how people and models count together
@@ -698,35 +762,44 @@ function weighingBar(id, voters, single) {
 
 /** Does the best choice depend on something else? One table per pair, e.g. language model x instruction; the best of a column is bold. */
 function interplayTable({ rows, columns, row_names, column_names, cells, comparable }) {
-  const cell = (row, column) => cells[row]?.[column], text = (value) => String(value).replace(".", ",");
+  const cell = (row, column) => cells[row]?.[column];
   const bestOf = (candidates) => { const top = Math.max(...candidates.map(([, c]) => c.points)); return candidates.filter(([, c]) => c.points === top).map(([name]) => name); };
   const winners = column_names.map((column) => bestOf(row_names.filter((row) => cell(row, column)).map((row) => [row, cell(row, column)])));
   const everywhere = row_names.filter((row) => winners.every((names) => names.includes(row)));
   const verdict = everywhere.length ? `„${everywhere.join("“ und „")}“ liegt bei jeder Wahl vorn.`.replace(/“ und „(.*) liegt/, "“ und „$1 liegen") : `Es kommt darauf an: ${column_names.map((column, i) => `bei „${column}“ liegt „${winners[i].join("“ und „")}“ vorn`).join(", ")}.`;
   const all = comparable && bestOf(row_names.flatMap((row) => column_names.filter((column) => cell(row, column)).map((column) => [`${row} mit ${column}`, cell(row, column)])));
-  const show = (row, column, i) => { const c = cell(row, column); if (!c) return "–"; const content = `${text(c.points)} Punkte je Bild, ${c.won} von ${c.decided} Duellen`; return winners[i].includes(row) ? h("b", {}, content) : content; };
   return [h("h2", {}, `${rows} und ${columns} im Zusammenspiel`), h("p", {}, verdict, all && ` Beste Kombination: „${all.join("“ und „")}“.`),
-    h("div", { className: "scroll" }, h("table", {}, h("tr", {}, h("th", {}, rows), column_names.map((name) => h("th", {}, name))), row_names.map((row) => h("tr", {}, h("td", {}, row), column_names.map((column, i) => h("td", {}, show(row, column, i))))))),
-    h("p", { className: "dim" }, comparable ? "Fett: das Beste jeder Spalte. Alle Bilder sind gegeneinander angetreten, die Werte sind überall vergleichbar." : "Fett: das Beste jeder Spalte. Angetreten sind nur Bilder derselben Spalte; welche Kombination insgesamt die beste ist, zeigt ein Test „Alles gegen alles“.")];
+    heatTable(rows, row_names, column_names, (i, j) => { const c = cell(row_names[i], column_names[j]); if (!c) return null; const points = `${decimal(c.points)} Punkte`; return [c.points, h("span", {}, winners[j].includes(row_names[i]) ? h("b", {}, points) : points, h("br"), h("small", {}, `${c.won} von ${c.decided} Duellen`))]; }),
+    h("p", { className: "dim" }, comparable ? "Punkte je Bild und gewonnene Duelle. Fett: das Beste jeder Spalte. Alle Bilder sind gegeneinander angetreten, die Werte sind überall vergleichbar." : "Punkte je Bild und gewonnene Duelle. Fett: das Beste jeder Spalte. Angetreten sind nur Bilder derselben Spalte; welche Kombination insgesamt die beste ist, zeigt ein Test „Alles gegen alles“.")];
+}
+
+function agreementTable(rows) {
+  return table(["Bewerter", "", "Entscheidet wie die (anderen) Menschen", "Bleibt bei vertauschter Reihenfolge dabei"], rows.map((a) => [a.name, a.common ? meter(a.same, a.common) : "", percent(a.same, a.common), a.human ? "" : percent(a.sure, a.votes)]));
+}
+
+/** How many pictures of whom got which mark. */
+function faultTable(faults) {
+  const marks = [...new Set(faults.flatMap((f) => Object.keys(f.marks)))];
+  return heatTable("Kandidat", faults.map((f) => f.name), marks, (i, j) => { const n = faults[i].marks[marks[j]]; return n ? [n, String(n)] : null; });
 }
 
 /** Tables of one view. */
 function resultTables(r) {
-  const text = (value) => String(value).replace(".", ","), total = r.rows.filter((row) => !row.group), single = r.rows.filter((row) => row.group);
-  const columns = ["Kandidat", "Punkte", "Platz 1", "Duelle gewonnen", "Gleich gut", "Bilder unbrauchbar"], cells = (row) => [row.name, text(row.points), text(row.firsts), `${row.won} von ${row.duels}`, row.tied, row.unusable];
+  const text = decimal, total = r.rows.filter((row) => !row.group), single = r.rows.filter((row) => row.group);
+  const columns = ["Kandidat", "Punkte", "Platz 1", "Duelle gewonnen", "Gleich gut", "Bilder unbrauchbar", ...(r.rows.some((row) => row.rated) ? ["Ø Sterne"] : [])], cells = (row) => [row.name, text(row.points), text(row.firsts), `${row.won} von ${row.duels}`, row.tied, row.unusable, ...(r.rows.some((each) => each.rated) ? [starText(row.stars, row.rated)] : [])];
   const grouped = (rows) => rows.map((row, i) => [i && rows[i - 1].group === row.group ? "" : row.group, ...cells(row)]), stats = r.statistics;
   const seconds = (value) => value ? `${text(value[0])} s` + (value[1] === value[2] ? "" : ` (${text(value[1])} bis ${text(value[2])})`) : "–", writing = stats.contestants.some((c) => c.writing);
   const more = total.length > 0 && h("details", {}, h("summary", {}, "Weitere Statistiken"),
-    table(["Kandidat", "Bilder", "Malzeit je Bild", ...(writing ? ["Schreibzeit je Text"] : []), "Gewinnquote", "Wahrscheinlicher Bereich", "Punkte je Runde", "Schwankung", "Punkte je Minute"],
-      stats.contestants.map((c) => [c.name, c.pictures, seconds(c.seconds), ...(writing ? [seconds(c.writing)] : []), c.win_rate === null ? "–" : `${c.win_rate} %`, c.win_range ? `${c.win_range[0]} bis ${c.win_range[1]} %` : "–", text(c.mean_points), c.deviation === null ? "–" : text(c.deviation), c.points_per_minute === null ? "–" : text(c.points_per_minute)])),
-    h("p", { className: "dim" }, "Zeiten: Median (kürzeste bis längste). In der längsten Malzeit steckt meist das Laden des Bildmodells; Schreibzeiten lokaler Sprachmodelle sind ohne Laden. Gewinnquote: entschiedene Duelle; der wahre Wert liegt mit 95 % Sicherheit im angegebenen Bereich. Schwankung: 0 = in jeder Runde gleich gut. Punkte je Minute: Qualität im Verhältnis zur Malzeit."),
+    table(["Kandidat", "Bilder", "Malzeit je Bild", ...(writing ? ["Schreibzeit je Text"] : []), "Gewinnquote", ticks(), "Punkte je Runde", "Schwankung", "Punkte je Minute"],
+      stats.contestants.map((c) => [c.name, c.pictures, seconds(c.seconds), ...(writing ? [seconds(c.writing)] : []), c.win_rate === null ? "–" : `${c.win_rate} %`, c.win_range ? range(c.win_rate, c.win_range, `Wahrscheinlicher Bereich: ${c.win_range[0]} bis ${c.win_range[1]} %`) : "–", text(c.mean_points), c.deviation === null ? "–" : text(c.deviation), c.points_per_minute === null ? "–" : text(c.points_per_minute)])),
+    h("p", { className: "dim" }, "Zeiten: Median (kürzeste bis längste). In der längsten Malzeit steckt meist das Laden des Bildmodells; Schreibzeiten lokaler Sprachmodelle sind ohne Laden. Gewinnquote: entschiedene Duelle; der wahre Wert liegt mit 95 % Sicherheit auf der blauen Linie. Schwankung: 0 = in jeder Runde gleich gut. Punkte je Minute: Qualität im Verhältnis zur Malzeit."),
     stats.repetition.length > 0 && [h("h2", {}, "Nach Wiederholung"), table(["Durchgang", ...columns], grouped(stats.repetition))]);
   return [headline(r), r.open > 0 && h("p", { className: "dim" }, `Runden mit offenen Bewertungen: ${r.open}`),
-    total.length ? table(columns, total.map(cells)) : h("p", {}, "Noch keine Bewertung."),
+    total.length ? table([columns[0], "", ...columns.slice(1)], total.map((row) => { const [name, ...rest] = cells(row); return [name, meter(row.points, total[0].points, `${text(row.points)} Punkte`), ...rest]; })) : h("p", {}, "Noch keine Bewertung."),
     single.length > total.length && h("details", {}, h("summary", {}, "Nach Motiven"), table(["Motiv", ...columns], grouped(single))), r.interplay.map(interplayTable), more,
-    r.direct.length > 0 && [h("h2", {}, "Direkte Vergleiche"), h("p", { className: "dim" }, "Nur Duelle, in denen sich genau eine Sache unterscheidet. „Deutlich“ heißt: Bei gleich guten Kandidaten käme so ein Ergebnis in weniger als 5 % der Fälle zustande."),
-      table(["Was", "Besser", "Schlechter", "Duelle", "Unterschied"], r.direct.map((d) => [d.what, d.better, d.worse, `${d.won} : ${d.lost}`, d.clear ? "deutlich" : "nicht gesichert"]))],
-    r.faults.length > 0 && [h("h2", {}, "Markierungen"), table(["Kandidat", "Bilder mit dieser Markierung"], r.faults.map((f) => [f.name, Object.entries(f.marks).map(([label, n]) => `${label}: ${n}`).join(", ")]))]];
+    r.direct.length > 0 && [h("h2", {}, "Direkte Vergleiche"), h("p", { className: "dim" }, r.focus === "own" ? "" : "Nur Duelle, in denen sich genau eine Sache unterscheidet. ", "„Deutlich“ heißt: Bei gleich guten Kandidaten käme so ein Ergebnis in weniger als 5 % der Fälle zustande."),
+      table(["Was", "Besser", "Schlechter", "", "Duelle", "Unterschied"], r.direct.map((d) => [d.what, d.better, d.worse, duelBar(d.won, d.lost), `${d.won} : ${d.lost}`, d.clear ? "deutlich" : "nicht gesichert"]))],
+    r.faults.length > 0 && [h("h2", {}, "Markierungen"), faultTable(r.faults)]];
 }
 
 async function showResult(id, single) {
@@ -737,9 +810,64 @@ async function showResult(id, single) {
   const several = parts.length < 2 && /^@/.test(r.view) && r.voters.filter((v) => v.votes).length > 1;
   main.replaceChildren(...[h("h1", {}, `Ergebnis: ${r.name}`, badge(r.focus)), weighingBar(id, r.voters, single), (r.waiting || r.failures.length > 0) && await progressOf(id),
     h("p", { className: "dim" }, "Platz 1 bis 3 jeder Runde gibt 3, 2, 1 Punkte, bei „gleich gut“ werden sie geteilt. ", several && "Bei mehreren Bewertern zählt der gewichtete Durchschnitt, in jedem Duell die gewichtete Mehrheit. ", r.waiting > 0 && `Runden, die noch auf Bilder warten: ${r.waiting}. `, h("a", { href: "#vote/" + id }, "Zur Bewertung"), " ", h("a", { href: "#judges/" + id }, "Bewerter hinzufügen"), " ", r.voters.some((v) => v.human && v.votes && (alias ? v.name.toLowerCase() === alias.toLowerCase() : !v.id)) && voteAgain(id)),
+    Object.keys(r.redone).length > 0 && h("p", { className: "dim" }, `Neu gemalte Bilder: ${Object.entries(r.redone).map(([name, n]) => `${name} ${n} ×`).join(", ")}. Wer nur die schlechten Bilder eines Kandidaten neu malt, verschafft ihm einen Vorteil.`),
     parts.map(([title, part]) => title ? h("section", { className: "step" }, h("h1", {}, title), resultTables(part)) : resultTables(part)),
-    agree.length > 0 && [h("h2", {}, "Wie einig sind sich die Bewerter?"), table(["Bewerter", "Entscheidet wie die (anderen) Menschen", "Bleibt bei vertauschter Reihenfolge dabei"], agree.map((a) => [a.name, percent(a.same, a.common), a.human ? "" : percent(a.sure, a.votes)]))],
-    parts.map(([title, part], i) => title ? h("details", { open: !i }, h("summary", {}, h("b", {}, `Bilder in der Reihenfolge: ${title}`)), part.motifs.map(motifSection)) : part.motifs.map(motifSection))].flat(Infinity).filter(Boolean));
+    agree.length > 0 && [h("h2", {}, "Wie einig sind sich die Bewerter?"), agreementTable(agree)],
+    parts.map(([title, part], i) => title ? h("details", { open: !i }, h("summary", {}, h("b", {}, `Bilder in der Reihenfolge: ${title}`)), part.motifs.map((m) => motifSection(id, m))) : part.motifs.map((m) => motifSection(id, m)))].flat(Infinity).filter(Boolean));
+}
+
+// --- statistics over all tests ---------------------------------------------------------
+
+const statsFilter = { view: "", tests: "" }; // survives switching between the pages
+let statsCall = 0; // a slow answer must not replace a newer one
+const CLOCKS = { painting: "Malzeit je Bild", writing: "Schreibzeit je Text" };
+
+/** The ranking of one kind, e.g. of all language models. */
+function kindSection(k) {
+  const rated = k.rows.some((row) => row.rated);
+  const mark = (row) => { const [first] = Object.entries(row.marks); return first ? h("span", { style: "white-space:nowrap" }, `${first[0]} (${Math.round(100 * first[1] / row.pictures)} %)`) : "–"; };
+  const line = (row) => [h("span", { title: "Aus den Tests: " + row.tests.join(", "), className: row.few ? "few" : "" }, row.name), ...(row.range ? [range(row.strength, row.range, `Stärke ${row.strength} %, wahrscheinlicher Bereich ${row.range[0]} bis ${row.range[1]} %`), `${row.strength} %`] : ["", "–"]), ...(rated ? [starText(row.stars, row.rated)] : []), row.won, row.tied, row.lost, row.pictures,
+    `${Math.round(100 * row.unusable / row.pictures)} %`, ...(k.clock ? [row.seconds === null ? "–" : `${decimal(row.seconds)} s`] : []), mark(row)];
+  const show = (rows) => table(["Kandidat", ticks(), "Stärke", ...(rated ? ["Ø Sterne"] : []), "Gewonnen", "Gleich gut", "Verloren", "Bilder", "Unbrauchbar", ...(k.clock ? [CLOCKS[k.clock]] : []), "Häufigste Markierung"], rows.map(line));
+  const ranked = k.rows.filter((row) => !row.few), few = k.rows.filter((row) => row.few);
+  const section = step(k.title, [h("p", { className: "dim" }, `${k.duels} ${k.duels === 1 ? "Duell, in dem" : "Duelle, in denen"} sich nur das unterscheidet.`, k.rows.some((row) => row.name.endsWith("Fassung)")) && " Verschiedene Fassungen haben denselben Namen, aber nicht denselben Inhalt; gleicher Inhalt unter mehreren Namen zählt zusammen. Aus welchen Tests ein Kandidat stammt, steht beim Zeigen auf seinen Namen."), ranked.length > 0 ? show(ranked) : h("p", {}, "Noch zu wenige Duelle für eine Rangfolge."),
+    few.length > 0 && h("details", { open: rated && !ranked.length }, h("summary", {}, `${few.length} mit weniger als 10 Duellen, noch ohne Rang`), show(few))].filter(Boolean));
+  section.id = "kind-" + k.kind;
+  return section;
+}
+
+/** The best of one kind; leads to its table. */
+function winnerTile(k) {
+  const [first, second] = k.rows.filter((row) => !row.few);
+  if (!second) return null;
+  return h("a", { className: "tile", href: "#stats", onclick: (event) => { event.preventDefault(); document.getElementById("kind-" + k.kind).scrollIntoView({ behavior: "smooth" }); } }, h("span", { className: "dim" }, k.title), h("b", {}, first.name),
+    h("span", {}, `Stärke ${first.strength} % · `, k.clear ? `✓ deutlich vor ${second.name}` : `nicht gesichert vor ${second.name}`));
+}
+
+async function showStats() {
+  const body = h("div"), select = h("select", { id: "stats-view", onchange: () => { statsFilter.view = select.value; update(); } });
+  const tile = (label, value) => h("div", { className: "tile" }, h("span", { className: "dim" }, label), h("b", {}, value));
+  /** The answer of the server for the chosen voters; the weights are those of the results. */
+  const load = async () => {
+    const weights = Object.entries(weighing.models).filter(([, weight]) => weight !== 1).map(([id, weight]) => `${id}=${weight}`);
+    const views = { "@judges": ["@judges", weights.join(",")].filter(Boolean).join(":"), "@all": `@all:${[weighing.weight, ...weights].join(",")}` };
+    return api("statistics", { view: views[statsFilter.view] ?? statsFilter.view, tests: statsFilter.tests });
+  };
+  const show = (r) => {
+    select.replaceChildren(...options([["", "Alle Menschen"], ["@judges", "Alle Modelle"], ["@all", "Alle zusammen"], ...r.voters.map((v) => [v.id || "user", `Nur ${v.name}`])], statsFilter.view));
+    const winners = r.kinds.map(winnerTile).filter(Boolean);
+    body.replaceChildren(...[h("div", { className: "tiles" }, tile("Tests", r.tests), tile("Bewertete Bilder", r.pictures), tile("Duelle", r.duels), tile("Malzeit dieser Bilder", minutes(r.painting)), ...(r.rated ? [tile(`Ø Sterne (${r.rated} ${r.rated === 1 ? "Bild" : "Bilder"})`, starText(r.stars))] : [])),
+      !r.duels && !r.rated && h("p", {}, "Dazu gibt es noch keine Bewertungen."),
+      winners.length > 0 && [h("h2", {}, "Insgesamt vorn"), h("div", { className: "tiles" }, winners)],
+      r.duels > 0 && h("p", { className: "dim" }, "Stärke: geschätzte Gewinnchance gegen einen durchschnittlichen Gegner, 50 % ist Mittelmaß (gestrichelt). Wer starke Gegner schlägt, steigt mehr. Der wahre Wert liegt mit 95 % Sicherheit etwa auf der blauen Linie. Überlappen sich zwei Linien stark, ist der Unterschied noch nicht gesichert. Bewerten mehrere dasselbe Paar, zählt es einmal, nach der Mehrheit.", r.rated > 0 && " Sterne sind der Durchschnitt aller bewerteten Bilder; anders als bei der Stärke können sich dort auch Motiv und übrige Einstellungen unterscheiden."),
+      r.kinds.map(kindSection),
+      r.agreement.length > 0 && step("Wer bewertet wie die Menschen?", agreementTable(r.agreement))].flat(Infinity).filter(Boolean));
+  };
+  const update = guarded(async () => { const call = ++statsCall, r = await load(); if (call === statsCall) show(r); });
+  const first = await load();
+  main.replaceChildren(h("h1", {}, "Statistik über alle Tests"), h("div", { className: "start", style: "position:static;margin:0 0 14px" }, h("label", {}, "Bewertung: ", select),
+    h("input", { type: "search", id: "stats-tests", value: statsFilter.tests, placeholder: "Nur Tests mit diesen Wörtern im Namen …", style: "flex:1;min-width:240px", oninput: (event) => { statsFilter.tests = event.target.value.trim(); update(); } })), body);
+  show(first);
 }
 
 // --- language models -----------------------------------------------------------------
@@ -813,7 +941,7 @@ async function showLlm() {
 
 const STATES = { unused: ["Unbenutzt", "Gehören zu keinem Test und zu keinem heutigen Preset, z. B. nach geänderten oder gelöschten Tests."],
   preset: ["Vorrat", "Gehören zu keinem Test, passen aber zu heutigen Modellen und Motiven. Ein neuer Test übernimmt sie ohne neues Malen."], test: ["In Tests", "Bleiben immer erhalten. Zum Löschen zuerst den Test löschen."] };
-const cacheFilter = { text: "", state: "", model: "", older_days: 0 };
+const cacheFilter = { text: "", state: "", model: "", older_days: 0, stars: "" };
 const size = ({ count, bytes }) => `${count} ${count === 1 ? "Bild" : "Bilder"}, ${bytes < 1e9 ? Math.round(bytes / 1e6) + " MB" : (bytes / 1e9).toFixed(1).replace(".", ",") + " GB"}`;
 let cacheCall = 0;
 const megabytes = (bytes) => `${(bytes / 1e6).toFixed(1).replace(".", ",")} MB`;
@@ -824,9 +952,10 @@ function pictureFacts(p) {
   const lines = (title, rows) => [h("h2", {}, title), h("dl", {}, rows.filter(([, value]) => value !== undefined && value !== null && value !== "").map(([name, value]) => [h("dt", {}, name), h("dd", {}, value)]))];
   const judged = (t) => t.duels ? `${t.won} von ${t.duels} Duellen gewonnen${t.tied ? `, ${t.tied} gleich gut` : ""}${t.unusable ? ", unbrauchbar" : ""}` : t.unusable ? "unbrauchbar" : "noch nicht bewertet";
   return [
-    p.tests.map((t) => lines("Test", [["Name", h("a", { href: "#result/" + t.id, onclick: () => viewer.close() }, t.name)], ["Vergleich", library.foci.find((f) => f.id === t.focus)?.name || "Alles gegen alles"], ["Kandidat", t.contestant],
-      ["Motiv", t.motif], ["Aufgabe", t.task], ["Aufbereitung", t.writer], ...(t.ratings.length ? t.ratings.map((r) => ["Wertung " + r.name, [judged(r), r.marks.join(", "), r.note && `Notiz: ${r.note}`].filter(Boolean).join("\n")]) : [["Wertung", "noch keine"]])])),
-    p.remarks.length > 0 && lines("Markierungen und Notizen", p.remarks.map((r) => [r.name, [r.marks.join(", "), r.note].filter(Boolean).join("\n")])),
+    h("h2", {}, "Deine Sterne"), rateHere(p.key, p.remarks.find((r) => isMe(r.name))?.stars),
+    p.tests.map((t) => lines("Test", [["Name", h("a", { href: "#result/" + t.id, onclick: () => viewer.close() }, t.name)], ["Vergleich", t.focus === "own" ? OWN : library.foci.find((f) => f.id === t.focus)?.name || "Alles gegen alles"], ["Kandidat", t.contestant],
+      ["Motiv", t.motif], ["Aufgabe", t.task], ["Aufbereitung", t.writer], ["Schiefgegangen?", redo(t.id, p.key, async () => { viewer.close(); await showCache(); })], ...(t.ratings.length ? t.ratings.map((r) => ["Wertung " + r.name, [judged(r), r.stars !== null && starText(Math.round(10 * r.stars) / 10), r.marks.join(", "), r.note && `Notiz: ${r.note}`].filter(Boolean).join("\n")]) : [["Wertung", "noch keine"]])])),
+    p.remarks.length > 0 && lines("Sterne, Markierungen und Notizen", p.remarks.map((r) => [r.name, [r.stars === undefined ? "" : starText(r.stars), r.marks.join(", "), r.note].filter(Boolean).join("\n")])),
     !p.tests.length && lines("Test", [["Name", p.made_for ? `keiner mehr, gemalt für „${p.made_for}“` : "keiner"], ["Motiv", p.prompt]]),
     lines("Prompt", [["", h("span", { style: "white-space:pre-wrap" }, request.prompt || "unbekannt")]]),
     lines("Generierung", [["Modell", p.model], ["Rezept", `${p.recipe.name || "nicht mehr installiert"} (${request.model?.recipe})`], ["LoRAs", (request.lora || []).map((l) => `${l.path.replace(".safetensors", "")} ${l.multiplier}`).join(", ") || "keine"],
@@ -846,7 +975,7 @@ function openViewer(list, position, remove) {
     position = to;
     const p = list[position];
     image.src = "/img/" + p.key; facts.replaceChildren("wird geladen …");
-    bar.replaceChildren(...[button("←", () => go(position - 1)), h("span", {}, `${position + 1} von ${list.length}`), button("→", () => go(position + 1)), button("Vollbild (F)", full),
+    bar.replaceChildren(...[button("←", () => go(position - 1)), h("span", {}, `${position + 1} von ${list.length}`), button("→", () => go(position + 1)), button("Vollbild (F)", full), keep(p.key),
       p.state !== "test" && button("Löschen", async () => { await remove("Dieses Bild", () => ({ keys: [p.key] }))(); }), button("Schließen (Esc)", () => viewer.close())].filter(Boolean));
     const details = await api("cache/" + p.key);
     if (list[position] === p) facts.replaceChildren(...pictureFacts(details).flat(Infinity).filter(Boolean));
@@ -869,14 +998,15 @@ async function showCache() {
     if (!confirm(`${what} endgültig löschen? Bilder aus Tests bleiben.`)) return;
     await api("cache/delete", body()); viewer.close(); await showCache();
   };
+  const deletable = () => shown.filter((p) => p.state !== "test" && picked.has(p.key)).map((p) => p.key);
   let shown = [], anchor = null; // pictures on the page in order; where a range starts
   const showActions = (r) => actions.replaceChildren(...[h("span", {}, `Treffer: ${size(r.found)}`),
-    picked.size > 0 && button(`Auswahl löschen (${picked.size})`, remove(picked.size === 1 ? "1 Bild" : `${picked.size} Bilder`, () => ({ keys: [...picked] })), "main"),
+    picked.size > 0 && button(`Für eigenen Test vormerken (${picked.size})`, () => { changeBasket(() => picked.forEach((key) => basket.add(key))); shown.forEach((p) => pick(p, false)); showActions(r); }, "main"),
+    deletable().length > 0 && button(`Auswahl löschen (${deletable().length})`, remove(deletable().length === 1 ? "1 Bild" : `${deletable().length} Bilder`, () => ({ keys: deletable() }))),
     picked.size > 0 && button("Auswahl aufheben", () => { shown.forEach((p) => pick(p, false)); showActions(r); }),
     r.deletable.count > 0 ? button(`Alle löschbaren Treffer löschen (${size(r.deletable)})`, remove(size(r.deletable), () => ({ search: { ...cacheFilter } }))) : h("span", { className: "dim" }, "Nichts davon ist löschbar."),
-    r.deletable.count > 0 && h("span", { className: "dim" }, "Auswählen: Strg + Klick, Bereich: Umschalt + Klick")].filter(Boolean));
+    r.found.count > 0 && h("span", { className: "dim" }, "Auswählen: Strg + Klick, Bereich: Umschalt + Klick")].filter(Boolean));
   const pick = (p, on) => {
-    if (p.state === "test") return; // these cannot be deleted
     picked[on ? "add" : "delete"](p.key); p.card.classList.toggle("picked", on); p.card.querySelector("input").checked = on;
   };
   /** Ctrl toggles one picture, Shift takes everything since the last one, a plain click opens it. */
@@ -888,9 +1018,9 @@ async function showCache() {
     anchor = position; showActions(r);
   };
   const card = (p, r) => {
-    const box = p.state !== "test" && h("input", { type: "checkbox", onclick: (event) => clicked(event, p, r, true) });
-    p.card = h("div", { className: "card" }, h("button", { className: "thumb", title: p.state === "test" ? "Gehört zu einem Test, nicht auswählbar" : "", onclick: (event) => clicked(event, p, r) }, h("img", { src: "/thumb/" + p.key, loading: "lazy", alt: `${p.prompt || "Bild"} vergrößern` })),
-      h("label", {}, box, " ", h("b", {}, p.prompt || "ohne Angaben")), h("div", {}, p.model), h("div", { className: "dim" }, `${p.created || "Datum unbekannt"} · Seed ${p.request?.seed ?? "?"} · ${p.seconds ? `${String(p.seconds).replace(".", ",")} s` : "Zeit unbekannt"} · ${megabytes(p.bytes)}`),
+    const box = h("input", { type: "checkbox", onclick: (event) => clicked(event, p, r, true) });
+    p.card = h("div", { className: "card" }, h("button", { className: "thumb", title: p.state === "test" ? "Gehört zu einem Test, nicht löschbar" : "", onclick: (event) => clicked(event, p, r) }, h("img", { src: "/thumb/" + p.key, loading: "lazy", alt: `${p.prompt || "Bild"} vergrößern` })),
+      h("label", {}, box, " ", h("b", {}, p.prompt || "ohne Angaben")), h("div", {}, p.model, p.stars !== null && ` · ${starText(p.stars)}`), h("div", { className: "dim" }, `${p.created || "Datum unbekannt"} · Seed ${p.request?.seed ?? "?"} · ${p.seconds ? `${String(p.seconds).replace(".", ",")} s` : "Zeit unbekannt"} · ${megabytes(p.bytes)}`),
       h("div", { className: "dim" }, p.tests.length ? "Test: " + p.tests.join(", ") : STATES[p.state][0] + (p.made_for ? `, gemalt für „${p.made_for}“` : "")));
     p.card.onmousedown = (event) => { if (event.shiftKey) event.preventDefault(); }; // no text selection
     return p.card;
@@ -909,9 +1039,48 @@ async function showCache() {
     h("div", { className: "start", style: "position:static;margin:0 0 14px" },
       h("input", { type: "search", id: "cache-text", value: cacheFilter.text, placeholder: "Motiv, Modell, Prompt, Test …", style: "flex:1;min-width:240px", oninput: (e) => change("text", e.target.value.trim()) }),
       select("Zustand", "state", [["", "alle"], ...Object.entries(STATES).map(([id, [name]]) => [id, name])]), select("Modell", "model", [["", "alle"], ...first.models.map((name) => [name, name])]),
+      select("Sterne", "stars", [["", "alle"], ["5", "5"], ["4", "ab 4"], ["3", "ab 3"], ["1", "ab 1"], ["0", "0, unbrauchbar"], ["none", "ohne"]]),
       h("label", {}, "Älter als ", h("input", { type: "number", id: "cache-days", min: 0, max: 36500, value: cacheFilter.older_days, style: "width:80px", oninput: (e) => change("older_days", Number(e.target.value) || 0) }), " Tage")),
     gallery, more, actions);
   show(first);
+}
+
+// --- a test of chosen pictures ----------------------------------------------------------
+
+const ownTest = { name: "", by: null, together: false }; // survives switching between the pages
+/** Name the contestants and decide who meets whom; both can be changed for every picture. */
+async function showOwn() {
+  const { pictures } = await api("selection", { keys: [...basket] });
+  changeBasket(() => { basket.clear(); pictures.forEach((p) => basket.add(p.key)); }); // without deleted ones
+  if (!pictures.length) { main.replaceChildren(h("h1", {}, "Eigener Test"), h("p", {}, "Noch keine Bilder vorgemerkt. Auf der Seite ", h("a", { href: "#cache" }, "Bilder"), " welche auswählen und „Für eigenen Test vormerken“ drücken, oder im Ergebnis eines Tests.")); return; }
+  const SINGLE = "Jedes Bild einzeln", kinds = [...new Set(pictures.flatMap((p) => Object.keys(p.labels)))], differs = (kind) => new Set(pictures.map((p) => p.labels[kind])).size > 1;
+  if (![...kinds, SINGLE].includes(ownTest.by)) ownTest.by = ["Sprachmodell", "Anweisung", "Prompt-Fassung", "Stil", "Perspektive", "Bildmodell"].find((kind) => kinds.includes(kind) && differs(kind)) || SINGLE;
+  const rows = pictures.map((p) => ({ key: p.key, motif: h("input", { maxLength: 120, className: "own-motif" }), contestant: h("input", { maxLength: 120, className: "own-contestant" }), p }));
+  const facts = h("span"), start = h("button", { className: "main", id: "own-start" }, "Test starten"), name = h("input", { maxLength: 120, id: "own-name", value: ownTest.name, placeholder: "Name des Tests (optional)", oninput: () => { ownTest.name = name.value; } });
+  const chosen = () => rows.map(({ key, motif, contestant }) => ({ key, motif: motif.value, contestant: contestant.value }));
+  let call = 0;
+  const check = async () => {
+    const mine = ++call; start.disabled = true;
+    try {
+      const plan = await api("plan", { pictures: chosen() });
+      if (mine !== call) return;
+      facts.textContent = plan.heats ? `${plan.heats} ${plan.heats === 1 ? "Runde" : "Runden"}, mindestens ${plan.duels} Entscheidungen.${plan.alone ? ` ${plan.alone} ${plan.alone === 1 ? "Bild hat" : "Bilder haben"} keinen Gegner.` : ""}` : "Kein Bild hat einen Gegner: gleiches Motiv eintragen oder alle gegeneinander antreten lassen.";
+      start.disabled = !plan.heats;
+    } catch (error) { if (mine === call) facts.textContent = error.message; }
+  };
+  const fillIn = () => { rows.forEach(({ motif, contestant, p }, i) => { motif.value = ownTest.together ? "Alle Bilder" : p.motif; contestant.value = ownTest.by === SINGLE ? `Bild ${i + 1}` : p.labels[ownTest.by] || `ohne ${ownTest.by}`; }); return check(); };
+  for (const row of rows) row.motif.onchange = row.contestant.onchange = check;
+  start.onclick = guarded(async () => {
+    start.disabled = true;
+    try { const { id } = await api("tests", { name: ownTest.name, pictures: chosen() }); changeBasket(() => basket.clear()); Object.assign(ownTest, { name: "", by: null, together: false }); location.hash = "#vote/" + id; } finally { start.disabled = false; }
+  });
+  const drop = (key) => async () => { changeBasket(() => basket.delete(key)); await showOwn(); };
+  main.replaceChildren(h("h1", {}, "Eigener Test"), h("p", { className: "dim" }, "Bilder mit demselben Motiv treten gegeneinander an. Hat ein Kandidat dort mehrere, trifft sein erstes auf das erste der anderen, sein zweites auf das zweite (nach Seed sortiert). Der Kandidat ist der Name im Ergebnis; beim Bewerten ist er nicht zu sehen."),
+    h("p", { style: "display:flex;flex-wrap:wrap;gap:10px 22px" }, h("label", {}, "Kandidaten benennen nach ", h("select", { id: "own-by", onchange: guarded(async (e) => { ownTest.by = e.target.value; await fillIn(); }) }, options([...kinds, SINGLE].map((kind) => [kind, kind]), ownTest.by))),
+      h("label", {}, h("input", { type: "checkbox", id: "own-together", checked: ownTest.together, onchange: guarded(async (e) => { ownTest.together = e.target.checked; await fillIn(); }) }), " Alle Bilder gegeneinander, egal welches Motiv")),
+    h("div", { className: "gallery" }, rows.map(({ key, motif, contestant, p }) => h("div", { className: "card" }, h("a", { href: "/img/" + key, target: "_blank" }, h("img", { src: "/thumb/" + key, loading: "lazy", alt: "" })), h("label", {}, "Kandidat", contestant), h("label", {}, "Motiv", motif), h("div", { className: "dim" }, `Seed ${p.seed}${p.labels.Test ? ` · ${p.labels.Test}` : ""}`), button("Entfernen", drop(key), "small")))),
+    h("div", { className: "start" }, name, start, facts, button("Alle entfernen", async () => { if (confirm("Alle vorgemerkten Bilder aus der Auswahl nehmen? Die Bilder selbst bleiben.")) { changeBasket(() => basket.clear()); await showOwn(); } })));
+  await fillIn();
 }
 
 // --- navigation ----------------------------------------------------------------------
@@ -927,11 +1096,14 @@ async function route() {
     else if (page === "result") await showResult(id, voter);
     else if (page === "llm") await showLlm();
     else if (page === "cache") await showCache();
+    else if (page === "own") await showOwn();
+    else if (page === "stats") await showStats();
     else await showNew();
   } catch (error) { main.replaceChildren(h("p", { className: "bad" }, error.message)); }
 }
 who.onclick = guarded(async () => { await askAlias(); await route(); });
 addEventListener("hashchange", route);
+showBasket();
 route();
 </script>
 </html>

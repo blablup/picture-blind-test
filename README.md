@@ -82,7 +82,14 @@ An optional `app/server.json` describes your image server: `{"hint": "Start it w
    Models that run on this machine take turns on the graphics card: all texts, one language model after the other, then all pictures, then the judges. Before a change the app unloads what it loaded (Ollama, llama-server in router mode). Language models elsewhere, also Ollama's cloud models, work at the same time as the image models. A local model behind a gateway cannot be recognised: choose "immer" (always) in the test, or `"order": "steps"`.
 3. All contestants of a motif form a round. Pairs are asked until the best three are known; undecided pairs share their points (3, 2, 1).
 4. Every picture can get marks ("Extra person", "Wrong action", ...) and a note. They belong to the person and the picture: stored at once, there again in other tests and after voting anew. Only the note about a comparison goes with the vote. A test can have marks of its own, also added while voting, with or without the built-in ones; they are part of its export.
+   Stars are optional and rate a picture on its own, independent of any comparison: 1 to 5, and 0 for unusable. They can be given while voting, in the result and in the picture viewer, and belong to the person and the picture like the marks. A picture with 0 stars takes no further part in the comparisons of that person; "Beide unbrauchbar" gives both pictures 0 stars. Judge models give stars, too (the mean of all their looks). The result and the statistics show the mean of each contestant, the picture page can filter by them.
+   A picture that went wrong can be painted again ("Neu malen": while voting, in the result and in the picture viewer) with the same prompt and the next free seed. Votes on the old one no longer count in this test, and the result says how often that was done for each contestant.
+   "Abschließen" ends a test early: nothing more is painted, judged or asked, what there is counts. "Wieder öffnen" takes it back.
 5. Judge models see every pair twice with swapped sides. If they contradict themselves, it counts as a tie. They use the marks of the test and write a note about each picture, too; only marks they set both times are kept. They never see what people marked or wrote.
+
+A test can also be made of pictures that exist already, from any tests: mark them on the page "Bilder" or in a result ("Für eigenen Test vormerken"), then name the contestants under "Eigener Test", for example after the language model. Pictures with the same motif form a round; several of one contestant are sorted by seed and take part one after the other. Nothing has to be painted. Everything else about the pictures may differ, so such a test shows which ones are better, not necessarily why.
+
+The page "Statistik" answers what is best over all tests: base model, image model with LoRAs and settings, language model for image prompts, instruction, style, perspective, and which judge decides like the people. A duel counts for one of these only if the two pictures differ in nothing else. The strength (Bradley-Terry) is the estimated chance to win against an average opponent and considers how strong the opponents were; contestants with fewer than 10 duels get no rank. It can be limited to one voter and to tests with certain words in their name.
 
 Style and perspective are chosen in the test, not in the motif: a prompt with `{style}` or a story works with all of them. Instructions for language models may use `{story}`, `{people}`, `{background}`, `{style}`, `{view}`, `{view_short}` and `{hints}`. If a language model refuses or asks back instead of writing a prompt, that is shown as the reason and nothing is painted.
 
@@ -103,13 +110,18 @@ curl -s http://127.0.0.1:8013/api/tests -H 'Content-Type: application/json' -d '
 |---|---|
 | `GET /api/library` | all presets with their ids, recipes, LoRAs |
 | `POST /api/plan`, `POST /api/tests` | estimate / start a test: `focus`, `models`, `prompts`, `looks`, `views`, `writers`, `llms`, `judges`, `count`, `text_per_seed`, `order` (`auto`, `steps`, `parallel`), `marks` (own ones), `default_marks` (false = without the built-in ones), `against` |
+| `POST /api/tests` (also `/api/plan`) with `pictures` | a test of existing pictures: `{"name": "...", "pictures": [{"key": "<key>", "contestant": "Model A", "motif": "Harbour"}, ...], "judges": []}`; keys are in the result of a test (`motifs[].places`, `others`) and in `POST /api/cache/search` |
+| `POST /api/selection` | motif and possible contestant names of pictures: `{"keys": ["<key>"]}` |
 | `GET /api/tests`, `GET /api/tests/<id>` | progress; done when `open` is 0 and `left` is 0 for all `voters` |
 | `GET /api/tests/<id>/result[/<view>]` | `@humans` (default), `@judges`, `@all:2,scene=0.5` (people weigh 2, judge `scene` 0.5) or the id of one voter |
+| `POST /api/statistics` | rankings over all tests: `{"view": "@humans", "tests": "harbour"}`, both optional; `tests` = words in the names of the tests |
 | `GET /api/tests/<id>/question/<alias>`, `POST .../vote`, `.../undo` | vote as a person |
-| `POST /api/tests/<id>/remark` | keep marks and notes without a vote: `{"alias": "", "marks": {"<picture>": ["Extra person"]}, "notes": {"<picture>": "..."}}` |
+| `POST /api/tests/<id>/remark` | keep marks and notes without a vote: `{"alias": "", "marks": {"<picture>": ["Extra person"]}, "notes": {"<picture>": "..."}, "stars": {"<picture>": 4}}` |
+| `POST /api/stars` | stars for any pictures, also outside of tests: `{"alias": "", "stars": {"<picture>": 4}}`; 0 = unusable, null = none |
 | `POST /api/tests/<id>/marks` | one more mark for a test: `{"mark": "Blurry face"}` |
 | `POST /api/tests/<id>/judges` | other judge models, also for a finished test |
-| `POST /api/tests/<id>/pause`, `resume`, `restart`, `refresh`, `reset`, `update`, `delete` | control a test |
+| `POST /api/tests/<id>/redo` | paint one picture again with another seed: `{"picture": "<key>"}` |
+| `POST /api/tests/<id>/pause`, `resume`, `finish`, `restart`, `refresh`, `reset`, `update`, `delete` | control a test |
 | `GET /api/tests/<id>/export[/results][/pictures]`, `POST /api/import` | ZIP file (`application/zip`) |
 | `POST /api/cache/search`, `POST /api/cache/delete` | look through and clean up the pictures |
 
@@ -122,7 +134,7 @@ python3 app/app.py --check                  # self-check without any server
 python3 -m unittest discover tests          # end to end with simulated servers
 ```
 
-`store.py` files, `presets.py` presets and validation, `llm.py` language models, `testing.py` rounds, votes and results, `remarks.py` marks and notes about pictures, `workers.py` background jobs, `pictures.py` cache, `transfer.py` export and import, `app.py` web server, `index.html` the page, `library.json` built-in presets.
+`store.py` files, `presets.py` presets and validation, `llm.py` language models, `testing.py` rounds, votes and results, `remarks.py` marks and notes about pictures, `workers.py` background jobs, `pictures.py` cache, `selection.py` tests of chosen pictures, `transfer.py` export and import, `app.py` web server, `index.html` the page, `library.json` built-in presets.
 
 ## Licence
 

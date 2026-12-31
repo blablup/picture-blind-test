@@ -255,16 +255,23 @@ def task_style(heat, test):
 ASK_MARKS = 'Also put into the JSON "faults_A" and "faults_B": for each picture a list of those of these marks that clearly apply, in exactly these words, or an empty list: {marks}'
 ASK_NOTES = 'Also put into the JSON "note_A" and "note_B": for each picture on its own, at most 15 words on what stands out, in the language of the reason, without mentioning the other picture.'
 
+ASK_STARS = 'Also put into the JSON "stars_A" and "stars_B": rate each picture on its own, not against the other, with a whole number: 5 = excellent, 4 = good, 3 = usable with flaws, 2 = weak, 1 = bad, 0 = unusable.'
+
 
 def judge_template(judge, known):
     """The instruction of a judge together with what it leaves out."""
     template = judge["template"]
-    extra = [known and "{marks}" not in template and ASK_MARKS, "note_A" not in template and ASK_NOTES]
+    extra = [known and "{marks}" not in template and ASK_MARKS, "note_A" not in template and ASK_NOTES, "stars_A" not in template and ASK_STARS]
     return "\n".join([template, *filter(None, extra)])
 
 
+def stars_in(value):
+    """The stars a model gave as a number, None if they make no sense."""
+    return int(str(value)[0]) if re.fullmatch(r"[0-5](\.0)?", str(value)) else None
+
+
 def ask_judge(judge, heat, test, first, second):
-    """One look at the pair in this order -> (key of the better picture, reason, key -> fault marks, key -> note)."""
+    """One look at the pair in this order -> (key of the better picture, reason, key -> fault marks, key -> note, key -> stars)."""
     known = marks_of(test)
     question = fill(judge_template(judge, known), {"task": task_text(heat, test), "style": task_style(heat, test), "marks": ", ".join(known) or "(none)"})
     content = [{"type": "text", "text": question}, {"type": "text", "text": "Picture A:"}, picture(first), {"type": "text", "text": "Picture B:"}, picture(second)]
@@ -275,16 +282,18 @@ def ask_judge(judge, heat, test, first, second):
         raise RuntimeError(f"Keine Entscheidung in der Antwort: {answer[:200]}")
     faults = {key: [mark for mark in known if mark in (data.get(name) or [])] for key, name in ((first, "faults_A"), (second, "faults_B"))}
     notes = {key: str(data.get(name) or "")[:300] for key, name in ((first, "note_A"), (second, "note_B"))}
-    return (first if winner == "A" else second), str(data.get("reason", ""))[:400], faults, notes
+    stars = {key: stars_in(data.get(name)) for key, name in ((first, "stars_A"), (second, "stars_B"))}
+    return (first if winner == "A" else second), str(data.get("reason", ""))[:400], faults, notes, stars
 
 
 def judge_pair(judge, heat, test, pair, together=False):
     """Ask in both orders, because models tend to prefer one side. Different answers mean that
-    it cannot tell: that counts as a tie. Only faults named both times are kept, and the notes of the first look.
+    it cannot tell: that counts as a tie. Only faults named both times are kept, and the notes of the first look; stars are the mean.
     together: ask both at once, for models that do not run here."""
     look = lambda order: ask_judge(judge, heat, test, *order)
     with ThreadPoolExecutor(2 if together else 1) as pool:
-        (winner, reason, faults, notes), (again, other_reason, other_faults, _) = pool.map(look, (pair, pair[::-1]))
+        (winner, reason, faults, notes, stars), (again, other_reason, other_faults, _, other_stars) = pool.map(look, (pair, pair[::-1]))
     marks = {key: [mark for mark in faults[key] if mark in other_faults[key]] for key in pair}
+    given = {key: [value for value in (stars[key], other_stars[key]) if value is not None] for key in pair}
     sure = winner == again
-    return {"pair": list(pair), "answer": winner if sure else "tie", "sure": sure, "marks": marks, "notes": notes, "reason": reason if sure else f"Unsicher. {reason} / {other_reason}"}
+    return {"pair": list(pair), "answer": winner if sure else "tie", "sure": sure, "marks": marks, "notes": notes, "stars": {key: sum(values) / len(values) for key, values in given.items() if values}, "reason": reason if sure else f"Unsicher. {reason} / {other_reason}"}

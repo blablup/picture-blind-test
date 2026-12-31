@@ -112,7 +112,7 @@ def note_error(test, key, message):
     """Remember a failed text or picture; several of them pause the test."""
     def change(stored):
         stored["errors"][key] = message
-        if len(stored["errors"]) >= FAILURES_UNTIL_PAUSE:
+        if stored["state"] == "running" and len(stored["errors"]) >= FAILURES_UNTIL_PAUSE:
             stored["state"] = "paused"
     update_test(test["id"], change)
 

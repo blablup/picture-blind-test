@@ -56,7 +56,7 @@ class Fake(BaseHTTPRequestHandler):
         self.questions.append(content)
         self.events.append(("text" if isinstance(content, str) else "judge", request["model"]))
         refused = isinstance(content, str) and "REFUSE" in content
-        text = "I would rather not." if refused else json.dumps({"prompt": f"a quiet scene by {request['model']}"} if isinstance(content, str) else {"winner": "A", "reason": "ok", "faults_A": ["Wrong style"], "faults_B": ["Wrong style", "Extra person", "made up"], "note_A": "first", "note_B": "second"})
+        text = "I would rather not." if refused else json.dumps({"prompt": f"a quiet scene by {request['model']}"} if isinstance(content, str) else {"winner": "A", "reason": "ok", "faults_A": ["Wrong style"], "faults_B": ["Wrong style", "Extra person", "made up"], "note_A": "first", "note_B": "second", "stars_A": 4, "stars_B": "3"})
         self.answer({"choices": [{"message": {"content": text}}]})
 
     def do_GET(self):
@@ -165,6 +165,94 @@ class Flow(unittest.TestCase):
         copy = api("import", archive, "application/zip")["id"]
         self.assertEqual(api(f"tests/{copy}/result")["faults"][0]["marks"], {"Too dark": 1})
         self.assertEqual(api(f"tests/{copy}/configuration")["marks"], ["Blurry", "Too dark"])
+
+    def test_stars(self):
+        """Stars are optional, stay with the picture and count apart from the duels; 0 takes a picture out of the comparison."""
+        form = {"focus": "models", "models": self.models, "prompts": [{"name": "Jug", "shape": "wide", "text": "a jug"}], "count": 1}
+        test_id = api("tests", form)["id"]
+        wait(test_id, lambda state: not state["open"])
+        key, other = api(f"tests/{test_id}/question/Zoe")["pair"]
+        for wrong in ({key: 6}, {key: True}, {key: "3"}, {"../x": 3}, [3]):
+            self.assertEqual(api("stars", {"alias": "Zoe", "stars": wrong})[0], 400)
+        api(f"tests/{test_id}/remark", {"alias": "Zoe", "stars": {key: 4}})
+        self.assertEqual(api(f"tests/{test_id}/question/Zoe")["stars"], {key: 4, other: None})
+        rows = api(f"tests/{test_id}/result")["rows"]
+        self.assertEqual(sorted((row["rated"], row["stars"], row["duels"]) for row in rows if not row["group"]), [(1, 4, 0)])
+        self.assertEqual((api("statistics", {})["rated"], [row["key"] for row in api("cache/search", {"stars": "4", "text": "jug"})["pictures"]]), (1, [key]))
+        # both unusable = 0 stars for both, taken back together
+        api(f"tests/{test_id}/vote", {"alias": "Zoe", "pair": [key, other], "answer": "unusable"})
+        self.assertEqual({said["stars"] for picture in (key, other) for said in api(f"cache/{picture}")["remarks"]}, {0})
+        self.assertEqual(api(f"tests/{test_id}/undo", {"alias": "Zoe"})["stars"], {key: None, other: None})
+        # a single unusable picture has no opponent any more, until it gets stars again
+        api("stars", {"alias": "Zoe", "stars": {key: 0}})
+        self.assertIsNone(api(f"tests/{test_id}/question/Zoe")["pair"])
+        archive = api(f"tests/{test_id}/export/results/pictures")
+        api("stars", {"alias": "Zoe", "stars": {key: 2, other: 5}})
+        self.assertEqual(set(api(f"tests/{test_id}/question/Zoe")["pair"]), {key, other})
+        self.assertIsNotNone(api("import", archive, "application/zip")["id"])
+        self.assertEqual({said["stars"] for said in api(f"cache/{key}")["remarks"]}, {2})
+        # a judge gives stars with every comparison
+        api(f"tests/{test_id}/judges", {"judges": ["scene"]})
+        wait(test_id, lambda state: not state["voters"][-1]["left"])
+        self.assertEqual({row["stars"] for row in api(f"tests/{test_id}/result/@judges")["rows"]}, {3.5})
+
+    def test_redo_and_finish(self):
+        """One picture is painted again with another seed and keeps its place, also in copies and imports; a finished test rests until it is opened again."""
+        story = {"name": "Kite", "shape": "wide", "story": "A kite is stuck in a tree."}
+        test_id = api("tests", {"focus": "models", "models": self.models, "prompts": [story], "writers": ["detailed"], "count": 2})["id"]
+        wait(test_id, lambda state: not state["open"])
+        self.vote(test_id, "Ann")
+        before = {card["key"]: card for motif in api(f"tests/{test_id}/result")["motifs"] for card in motif["places"]}
+        key = api(f"tests/{test_id}/result")["motifs"][0]["places"][0]["key"]
+        self.assertGreater(api(f"tests/{test_id}/redo", {"picture": key})["seed"], 2)
+        self.assertEqual(api(f"tests/{test_id}/redo", {"picture": key})[0], 400)
+        wait(test_id, lambda state: not state["open"])
+        question, result = api(f"tests/{test_id}/question/Ann"), api(f"tests/{test_id}/result")
+        new, = set(question["pair"]) - before.keys()
+        self.assertEqual((question["left"], result["redone"], len(result["motifs"])), (1, {before[key]["names"][0]: 1}, 2))
+        api(f"tests/{test_id}/finish", {})
+        copy = api("import", api(f"tests/{test_id}/export/results/pictures"), "application/zip")
+        self.assertEqual((copy["missing"], api(f"tests/{copy['id']}")["state"]), (0, "finished"))
+        self.assertIn(new, api(f"tests/{copy['id']}/question/Ann")["pair"])
+        api(f"tests/{test_id}/redo", {"picture": new})  # there is something to do again
+        self.assertEqual(wait(test_id, lambda state: not state["open"])["state"], "running")
+        self.assertEqual(api(f"tests/{test_id}/result")["redone"], {before[key]["names"][0]: 2})
+        api(f"tests/{test_id}/finish", {})
+        self.assertEqual(api(f"tests/{test_id}")["state"], "finished")
+        api(f"tests/{test_id}/resume", {})
+        self.assertEqual(api(f"tests/{test_id}")["state"], "running")
+
+    def test_chosen_pictures(self):
+        """Pictures of two tests meet in a new one without being painted again; it can be judged, exported and imported."""
+        story = {"name": "Mill", "shape": "wide", "story": "A mill stands beside the river."}
+        keys = []
+        for writer in ("detailed", "plain"):
+            test_id = api("tests", {"models": self.models[:1], "prompts": [story], "writers": [writer], "count": 2})["id"]
+            wait(test_id, lambda state: not state["open"])
+            keys.append([card["key"] for motif in api(f"tests/{test_id}/result")["motifs"] for card in motif["others"]])
+        jobs = len(Fake.jobs)
+        described = api("selection", {"keys": [*keys[0], "gone"]})["pictures"]
+        self.assertEqual([(picture["motif"], picture["labels"]["Sprachmodell"]) for picture in described], [("Mill", "demo")] * 2)
+        chosen = [{"key": key, "contestant": name} for name, some in zip(("Detailed", "Plain"), keys, strict=True) for key in some]
+        self.assertEqual(api("plan", {"pictures": chosen}), {"heats": 2, "alone": 0, "duels": 2})
+        self.assertEqual(api("plan", {"pictures": chosen[:3]})["alone"], 1)
+        for wrong in ([chosen[0]], [chosen[0], chosen[0]], [chosen[0], {"key": "../x"}], [chosen[0], {**chosen[2], "motif": "Other"}]):
+            self.assertEqual(api("tests", {"pictures": wrong})[0], 400)
+        test_id = api("tests", {"name": "Own", "pictures": chosen, "judges": ["scene"]})["id"]
+        state = wait(test_id, lambda state: not state["voters"][-1]["left"])
+        self.assertEqual((state["open"], state["contestants"], state["focus"], len(Fake.jobs)), (0, ["Detailed", "Plain"], "own", jobs))
+        self.assertIn(story["story"], api(f"tests/{test_id}/question/Ann")["text"])
+        self.vote(test_id, "Ann")
+        self.assertEqual({row["name"] for row in api(f"tests/{test_id}/result")["rows"]}, {"Detailed", "Plain"})
+        self.assertEqual(api(f"tests/{test_id}/restart", {})[0], 400)
+        total = api("statistics", {"tests": "own"})  # the pictures still know which instruction they come from
+        self.assertEqual([(table["kind"], table["duels"], {row["name"] for row in table["rows"]}) for table in total["kinds"]], [("writers", 2, {"Detailed rules", "No rules"})])
+        self.assertEqual((total["pictures"], api("statistics", {"tests": "no such test"})["duels"]), (4, 0))
+        copy = api("import", api(f"tests/{test_id}/export/results/pictures"), "application/zip")
+        self.assertEqual((copy["missing"], api(f"tests/{copy['id']}/result")["rows"]), (0, api(f"tests/{test_id}/result")["rows"]))
+        api(f"tests/{test_id}/redo", {"picture": keys[0][0]})
+        wait(test_id, lambda state: not state["open"])
+        self.assertEqual(api(f"tests/{test_id}/result")["redone"], {"Detailed": 1})
 
     def test_models_are_loaded_once(self):
         """All texts, one language model after the other, then all pictures, then the judges; each is unloaded before the next."""

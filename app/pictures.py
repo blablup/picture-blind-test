@@ -3,6 +3,7 @@ present presets (a new test would take it from the cache), or unused."""
 import collections
 import glob
 import os
+import re
 import time
 
 import llm
@@ -59,24 +60,28 @@ def overview():
     with LOCK:
         tests, _ = used_by_tests()
         stored = stored_pictures()
-    requests, rows = preset_requests(load_library()), []
+    requests, rows, stars = preset_requests(load_library()), [], remarks.average_stars()
     for key, info in stored.items():
         state = "test" if key in tests else "preset" if fits_preset(key, info, requests) else "unused"
-        rows.append({"key": key, "state": state, "tests": tests.get(key, []), **info})
+        rows.append({"key": key, "state": state, "tests": tests.get(key, []), "stars": stars.get(key), **info})
     return sorted(rows, key=lambda row: row.get("created", ""), reverse=True)
 
 
 def chosen(rows, data):
-    """The rows a search asks for: words, state, model, minimum age in days."""
+    """The rows a search asks for: words, state, model, minimum age in days, stars ("none" = not rated, "0" = unusable, else at least that many)."""
     words = text_field(data, "text", 300, required=False).lower().split()
     state, model = data.get("state") or "", data.get("model") or ""
     if state and state not in STATES:
         raise InputError(f"state: {', '.join(STATES)} oder leer erwartet.")
+    stars = str(data.get("stars") or "")
+    if not re.fullmatch("|none|[0-5]", stars):
+        raise InputError("stars: none, 0 bis 5 oder leer erwartet.")
+    starred = {"": lambda given: True, "none": lambda given: given is None, "0": lambda given: given == 0}.get(stars, lambda given: given is not None and given >= int(stars))
     latest = time.strftime("%Y-%m-%d %H:%M", time.localtime(time.time() - 86400 * number(data.get("older_days") or 0, 0, 36500, "Alter in Tagen")))
 
     def fits(row):
         everything = " ".join([row.get("model", ""), row.get("prompt", ""), row.get("made_for", ""), row.get("created", ""), row.get("request", {}).get("prompt", ""), *row["tests"]]).lower()
-        return (not state or row["state"] == state) and (not model or row.get("model") == model) and row.get("created", "") <= latest and all(word in everything for word in words)
+        return (not state or row["state"] == state) and (not model or row.get("model") == model) and starred(row.get("stars")) and row.get("created", "") <= latest and all(word in everything for word in words)
     return [row for row in rows if fits(row)]
 
 
@@ -102,16 +107,16 @@ def search(data):
 def rating(name, votes, key):
     """How one voter judged a picture."""
     answers = [entry["answer"] for pair, entry in votes.lines.items() if key in pair]
-    return {"name": name, "duels": len(answers), "won": answers.count(key), "tied": answers.count("tie"), "unusable": key in votes.unusable, "marks": votes.marks.get(key, []), "note": votes.notes.get(key, "")}
+    return {"name": name, "duels": len(answers), "won": answers.count(key), "tied": answers.count("tie"), "unusable": key in votes.unusable, "marks": votes.marks.get(key, []), "note": votes.notes.get(key, ""), "stars": votes.stars.get(key)}
 
 
 def usage(test, image):
     """What a picture is in one test, and how it was judged there."""
-    ratings = [{**rating(name, load_votes(test, voter), image["key"]), **({"marks": [], "note": ""} if remarks.is_human(voter) else {})} for voter, name in voters_of(test)]  # people: see details()
+    ratings = [{**rating(name, load_votes(test, voter), image["key"]), **(remarks.NOTHING if remarks.is_human(voter) else {})} for voter, name in voters_of(test)]  # people: see details()
     writer = image["writer"]
     return {"id": test["id"], "name": test["name"], "focus": test["focus"], "contestant": image["name"], "motif": image["prompt"]["name"],
             "task": image["prompt"].get("story") or image["prompt"]["de"], "writer": writer and f"{writer['name']} ({writer['model']})",
-            "ratings": [entry for entry in ratings if entry["duels"]]}
+            "ratings": [entry for entry in ratings if entry["duels"] or entry["stars"] is not None]}
 
 
 def details(key):
